@@ -549,7 +549,13 @@ svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
     const hid = st.hidden[set.id] || [];
     // 기준일이 아직 안 온 이벤트: '이전 구간 시작일' 기준이고 그 시작일이 지났을 때만 표시
     const skipped = [];
-    const items = set.items.map((it, n) => Object.assign({}, it, { label: it.future ? `${it.name} (D-${it.i - pLast})` : it.name, color: `var(${SLOTS[n % SLOTS.length]})` }))
+    // 자료 시작일(예: 이더리움 2015-08-08)보다 앞선 구간은 값이 없음 → 이름에 표시 (2026-12-04)
+    const D0 = dates[pFirst], noData = [], partData = [];
+    const items = set.items.map((it, n) => {
+      let label = it.future ? `${it.name} (D-${it.i - pLast})` : it.name;
+      if (!it.future && it.i + H < pFirst) { label += " · 자료 없음"; noData.push(it.name); }
+      else if (it.i - pre < pFirst) { label += ` · ${D0}부터`; partData.push(it.name); }
+      return Object.assign({}, it, { label, color: `var(${SLOTS[n % SLOTS.length]})` }); })
       .filter((it) => { const ok = !it.future || (baseStart && it.i - pre <= pLast); if (!ok) skipped.push(it.name); return ok; });
     chipToggle($("anchorChips"), items, (it) => !hid.includes(it.name), (it) => {
       const a = st.hidden[set.id] = st.hidden[set.id] || []; const k = a.indexOf(it.name); if (k >= 0) a.splice(k, 1); else a.push(it.name); save(); renderAnchor(); });
@@ -629,7 +635,7 @@ svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
       tr.append(el("td"), el("td"), el("td")); tb.appendChild(tr);
     }
     t.appendChild(tb);
-    $("anchorNote").textContent = (baseStart ? `수익률은 모두 기준일 ${pre}일 전 가격 대비 (예: +30일 = ${pre}일 전에 사서 기준일 30일 뒤까지). ` : pre ? "수익률은 기준일 가격 대비. " : "") + (set.event ?"이벤트 날짜는 events.js에서 수정·추가할 수 있어요. " : "") + (set.id === "peak" && IS_BTC ? "마지막 고점은 '현재 사이클 최고가'(2022 바닥 이후)로 자동 계산. " : "") + (items.some((it) => it.future && !it.upcoming) ? "상장 전 종목은 30일 전부터 오늘까지만 그려지고, 상장일이 지나면 자동으로 이어져요. " : "") + (items.some((it) => it.upcoming) ? "예정된 반감기는 기준일 전 구간만 오늘까지 그려지고, 날짜가 지나면 자동으로 이어져요 (예정일은 roi.html의 HALVINGS에서 수정). " : "") + (skipped.length ? `아직 오지 않은 날짜라 제외: ${skipped.join(", ")}${baseStart ? "" : " ('0% 기준: 이전 구간 시작일'로 바꾸면 상장 전 구간이 보여요)"}` : "");
+    $("anchorNote").textContent = (baseStart ? `수익률은 모두 기준일 ${pre}일 전 가격 대비 (예: +30일 = ${pre}일 전에 사서 기준일 30일 뒤까지). ` : pre ? "수익률은 기준일 가격 대비. " : "") + (set.event ?"이벤트 날짜는 events.js에서 수정·추가할 수 있어요. " : "") + (set.id === "peak" && IS_BTC ? "마지막 고점은 '현재 사이클 최고가'(2022 바닥 이후)로 자동 계산. " : "") + (items.some((it) => it.future && !it.upcoming) ? "상장 전 종목은 30일 전부터 오늘까지만 그려지고, 상장일이 지나면 자동으로 이어져요. " : "") + (items.some((it) => it.upcoming) ? "예정된 반감기는 기준일 전 구간만 오늘까지 그려지고, 날짜가 지나면 자동으로 이어져요 (예정일은 roi.html의 HALVINGS에서 수정). " : "") + (noData.length || partData.length ? `${AINFO.name} 자료는 ${D0}부터 있어서 ${noData.length ? noData.join(", ") + "은(는) 그릴 값이 없고" : ""}${noData.length && partData.length ? " " : ""}${partData.length ? partData.join(", ") + "은(는) " + D0 + "부터 그려져요" : ""}${partData.length && baseStart ? ` (0% 기준도 ${D0} 가격)` : ""}. ` : "") + (skipped.length ? `아직 오지 않은 날짜라 제외: ${skipped.join(", ")}${baseStart ? "" : " ('0% 기준: 이전 구간 시작일'로 바꾸면 상장 전 구간이 보여요)"}` : "");
   }
   asel.addEventListener("change", () => { st.anchorSet = asel.value; st.anchorH = null; st.anchorPre = null; save(); renderAnchor(); });
   $("anchorPre").addEventListener("change", (e) => { st.anchorPre = e.target.value; save(); renderAnchor(); });
