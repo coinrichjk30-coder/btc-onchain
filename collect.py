@@ -230,6 +230,75 @@ def fetch_binance(con):
     return ", ".join(msgs)
 
 
+# ---------------------------------------------------------------- 수집: OKX (바이낸스가 막힌 곳의 대체, 2026-12-04)
+# 바이낸스 선물 API는 미국 IP(GitHub Actions 서버)에서 HTTP 451로 막힘 → OKX 공개 API로 같은 4개 지표를 받는다.
+# - 펀딩비: OKX BTC-USDT-SWAP 펀딩비 하루 합계(%) — 바이낸스와 같은 단위라 그대로 씀
+# - OI·롱숏 계정 비율·탑트레이더 롱숏: 거래소마다 수준이 달라서, 바이낸스 값과 겹치는 날들의
+#   (바이낸스 ÷ OKX) 중앙값을 처음 한 번 구해 state에 저장하고 OKX 값에 곱해 바이낸스 수준으로 이어 붙인다.
+# - 바이낸스 값이 있던 날은 덮어쓰지 않는다(전환 시점 이후 날짜만 OKX).
+OKX = "https://www.okx.com/api/v5"
+
+
+def fetch_okx(con):
+    msgs = []
+    today = ds(today_utc())
+
+    def boundary(metric):  # 바이낸스 마지막 날 (처음 전환할 때 고정)
+        k = f"binance_last_{metric}"
+        b = get_state(con, k)
+        if b is None:
+            b = last_date(con, metric) or "0000-00-00"
+            set_state(con, k, b)
+        return b
+
+    # 1) 펀딩비 (8시간마다 → UTC 날짜별 합계 %)
+    data, _ = http_json(f"{OKX}/public/funding-rate-history?instId=BTC-USDT-SWAP&limit=100")
+    daily = {}
+    for r in data.get("data", []):
+        d = ds(datetime.fromtimestamp(int(r["fundingTime"]) / 1000, timezone.utc).date())
+        daily[d] = daily.get(d, 0.0) + float(r.get("realizedRate") or r["fundingRate"]) * 100
+    b = boundary("funding")
+    rows = [(d, v) for d, v in daily.items() if b < d < today]
+    msgs.append(f"펀딩비 {put(con, 'funding', rows)}일")
+
+    # 2) OI·롱숏 (OKX 일봉 시각은 홍콩 자정 기간 시작 → 바이낸스는 기간 끝 날짜로 적음: 값 비교로 확인, +8시간 +1일)
+    def rubik(path, col):
+        data, _ = http_json(f"{OKX}/rubik/stat/contracts/{path}")
+        out = {}
+        for r in data.get("data", []):
+            d = ds(datetime.fromtimestamp(int(r[0]) / 1000 + 8 * 3600, timezone.utc).date() + timedelta(days=1))
+            if d <= today:
+                out[d] = float(r[col])
+        return out
+
+    def scaled(metric, vals, label):
+        b = boundary(metric)
+        sk = f"okx_scale_{metric}"
+        sc = get_state(con, sk)
+        if sc is None:
+            have = dict(con.execute("SELECT date, value FROM obs WHERE metric=? AND date<=?", (metric, b)))
+            ratios = sorted(have[d] / v for d, v in vals.items() if d in have and v)
+            sc = ratios[len(ratios) // 2] if ratios else 1.0
+            set_state(con, sk, str(sc))
+        sc = float(sc)
+        n = put(con, metric, [(d, v * sc) for d, v in vals.items() if d > b])
+        msgs.append(f"{label} {n}일(×{sc:.3g})")
+
+    scaled("oi_usd", rubik("open-interest-volume?ccy=BTC&period=1D", 1), "OI")
+    scaled("ls_global", rubik("long-short-account-ratio?ccy=BTC&period=1D", 1), "롱숏")
+    scaled("ls_top", rubik("long-short-position-ratio-contract-top-trader?instId=BTC-USDT-SWAP&period=1D", 1), "탑트레이더")
+    return ", ".join(msgs)
+
+
+def fetch_derivs(con):
+    """바이낸스 선물 → 막히면(451·403 등) OKX로 대체"""
+    try:
+        return "바이낸스 " + fetch_binance(con)
+    except Exception as e:
+        con.rollback()
+        return f"바이낸스 막힘({type(e).__name__}: {e}) → OKX " + fetch_okx(con)
+
+
 # ---------------------------------------------------------------- 수집: bitcoin-data.com (BGeometrics)
 # 무료: 시간당 10회 / 하루 15회, 최근 약 4년치, 최신 7일은 유료(1주 지연)
 # → 하루 1번만 각 지표를 호출하고, 받은 건 DB에 쌓아서 4년보다 긴 이력을 직접 만든다.
@@ -406,12 +475,12 @@ META = {
     "exch_supply": ("거래소 보유량", "BTC", "거래소", "Coin Metrics가 추적하는 거래소 지갑 잔고", 0),
     "exch_supply_chg_30d": ("거래소 보유량 30일 변화", "%", "거래소", "30일 전 대비 거래소 잔고 변화율. 마이너스면 코인이 빠져나가는 중", 2),
     "fng": ("공포탐욕지수", "", "심리", "alternative.me. 0~24 극단적 공포, 75~100 극단적 탐욕 (2018-02~)", 0),
-    "funding": ("펀딩비 (일 합계)", "%", "파생", "바이낸스 BTCUSDT 무기한 펀딩비 하루 합계. 마이너스면 숏이 롱에게 지불(숏 과열) (2019-09~)", 4),
+    "funding": ("펀딩비 (일 합계)", "%", "파생", "바이낸스 BTCUSDT 무기한 펀딩비 하루 합계. 마이너스면 숏이 롱에게 지불(숏 과열) (2019-09~). 바이낸스가 막힌 곳(온라인판 GitHub 서버)에선 OKX 펀딩비로 대체", 4),
     "funding_7d": ("펀딩비 7일 평균", "%/일", "파생", "펀딩비 일합계의 7일 평균", 4),
-    "oi_usd": ("미결제약정", "USD", "파생", "바이낸스 BTCUSDT 미결제약정. 바이낸스가 30일치만 주므로 매일 수집하며 쌓임", 0),
+    "oi_usd": ("미결제약정", "USD", "파생", "바이낸스 BTCUSDT 미결제약정. 바이낸스가 30일치만 주므로 매일 수집하며 쌓임. 바이낸스가 막히면 OKX 값을 바이낸스 수준으로 환산해 이어 붙임", 0),
     "oi_chg_7d": ("미결제약정 7일 변화", "%", "파생", "7일 전 대비 OI 변화율", 1),
-    "ls_global": ("롱숏 계정 비율", "배", "파생", "바이낸스 전체 계정 중 롱 계정 ÷ 숏 계정. 높을수록 개미가 롱에 쏠림 (매일 수집하며 쌓임)", 2),
-    "ls_top": ("탑트레이더 롱숏(포지션)", "배", "파생", "바이낸스 상위 트레이더 포지션 기준 롱 ÷ 숏 (매일 수집하며 쌓임)", 2),
+    "ls_global": ("롱숏 계정 비율", "배", "파생", "바이낸스 전체 계정 중 롱 계정 ÷ 숏 계정. 높을수록 개미가 롱에 쏠림 (매일 수집하며 쌓임, 바이낸스가 막히면 OKX 값 환산)", 2),
+    "ls_top": ("탑트레이더 롱숏(포지션)", "배", "파생", "바이낸스 상위 트레이더 포지션 기준 롱 ÷ 숏 (매일 수집하며 쌓임, 바이낸스가 막히면 OKX 값 환산)", 2),
     "sopr": ("SOPR", "", "온체인 손익", "그날 움직인 코인의 매도가 ÷ 매수가. 1 미만이면 손절 물량 우세 (bitcoin-data.com, 1주 지연)", 4),
     "sth_mvrv": ("단기보유자 MVRV", "배", "온체인 손익", "155일 미만 보유자의 평균 수익 상태. 1 미만이면 최근 매수자가 물려 있음 (1주 지연)", 3),
     "lth_mvrv": ("장기보유자 MVRV", "배", "온체인 손익", "155일 이상 보유자의 평균 수익 상태 (1주 지연)", 3),
@@ -767,7 +836,7 @@ def main():
     con = db()
     if "--export" not in sys.argv:
         for name, fn in [("Coin Metrics", fetch_coinmetrics), ("이더리움", fetch_eth), ("테더 도미넌스", fetch_usdt_dom), ("공포탐욕", fetch_fng),
-                         ("바이낸스 선물", fetch_binance), ("bitcoin-data.com", fetch_bgd),
+                         ("선물(바이낸스→OKX)", fetch_derivs), ("bitcoin-data.com", fetch_bgd),
                          ("연준 FRED", fetch_fred), ("야후 채권·주식", fetch_yahoo)]:
             try:
                 msg = fn(con)
