@@ -1,0 +1,4 @@
+# 수집 결과(DB·내보낸 js)는 올리지 않음 — DB는 db 브랜치, js는 Pages 배포로만
+data/
+__pycache__/
+*.pyc

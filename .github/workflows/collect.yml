@@ -1,0 +1,65 @@
+# 매일 데이터 수집 → GitHub Pages로 대시보드 배포 (2026-12-04)
+# - data/btc.db(누적 DB)는 main에 올리지 않고 'db' 브랜치에 파일 하나만 덮어써서 보관(저장소가 커지지 않게)
+# - data/*.js는 커밋하지 않고 Pages 배포 파일로만 올림
+name: collect
+
+on:
+  schedule:
+    - cron: "30 1 * * *"   # 매일 10:30 (한국 시간)
+  workflow_dispatch: {}      # Actions 탭에서 'Run workflow'로 바로 실행
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}dashboard.html
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: DB 가져오기 (db 브랜치)
+        run: |
+          mkdir -p data
+          if git fetch --depth=1 origin db; then git show FETCH_HEAD:btc.db > data/btc.db; ls -la data; else echo "db 브랜치 없음 → 처음부터 수집"; fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 수집
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python collect.py
+
+      - name: DB 저장 (db 브랜치 덮어쓰기)
+        run: |
+          rm -rf /tmp/dbrepo && mkdir /tmp/dbrepo && cp data/btc.db /tmp/dbrepo/
+          cd /tmp/dbrepo
+          git init -q -b db
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add btc.db && git commit -q -m "db $(date -u +%F)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" db
+
+      - name: 사이트 파일 모으기
+        run: |
+          mkdir -p _site/data
+          cp dashboard.html roi.html events.js manual_data.js _site/
+          cp data/*.js _site/data/
+          printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=dashboard.html"><title>BTC 온체인 노트</title><a href="dashboard.html">대시보드</a> · <a href="roi.html">ROI 분석</a>\n' > _site/index.html
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4

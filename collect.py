@@ -1,0 +1,787 @@
+# -*- coding: utf-8 -*-
+"""
+비트코인 온체인/시장 데이터 수집기 (개인 참고용)
+
+- 무료 API에서 일별 데이터를 받아 data/btc.db (SQLite)에 누적 저장
+- 파생 지표를 계산해 data/data.js 로 내보냄 → dashboard.html 이 읽음
+- 표준 라이브러리만 사용 (추가 설치 필요 없음)
+
+사용법:  python collect.py            (증분 업데이트)
+         python collect.py --export   (수집 없이 data.js 만 다시 생성)
+"""
+import json
+import math
+import os
+import sqlite3
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(BASE, "data")
+DB_PATH = os.path.join(DATA_DIR, "btc.db")
+JS_PATH = os.path.join(DATA_DIR, "data.js")
+UA = "btc-onchain-personal/1.0"
+
+# 콘솔 한글 깨짐 방지
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
+
+def today_utc():
+    return datetime.now(timezone.utc).date()
+
+
+def ds(d):
+    return d.strftime("%Y-%m-%d")
+
+
+def http_json(url, timeout=60):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8")), dict(r.headers)
+
+
+# ---------------------------------------------------------------- DB
+def db():
+    os.makedirs(DATA_DIR, exist_ok=True)
+    con = sqlite3.connect(DB_PATH)
+    con.execute("CREATE TABLE IF NOT EXISTS obs (metric TEXT, date TEXT, value REAL, PRIMARY KEY(metric, date))")
+    con.execute("CREATE TABLE IF NOT EXISTS state (k TEXT PRIMARY KEY, v TEXT)")
+    return con
+
+
+def last_date(con, metric):
+    r = con.execute("SELECT MAX(date) FROM obs WHERE metric=?", (metric,)).fetchone()
+    return r[0]
+
+
+def put(con, metric, rows):
+    """rows: iterable of (date_str, value)"""
+    rows = [(metric, d, float(v)) for d, v in rows if v is not None and not (isinstance(v, float) and math.isnan(v))]
+    con.executemany("INSERT OR REPLACE INTO obs VALUES (?,?,?)", rows)
+    return len(rows)
+
+
+def get_state(con, k):
+    r = con.execute("SELECT v FROM state WHERE k=?", (k,)).fetchone()
+    return r[0] if r else None
+
+
+def set_state(con, k, v):
+    con.execute("INSERT OR REPLACE INTO state VALUES (?,?)", (k, v))
+
+
+# ---------------------------------------------------------------- 수집: Coin Metrics 커뮤니티 API
+CM_METRICS = {
+    "PriceUSD": "price",
+    "CapMrktCurUSD": "mcap",
+    "CapMVRVCur": "mvrv",
+    "SplyCur": "supply",
+    "AdrActCnt": "active_addr",
+    "HashRate": "hashrate",
+    "TxCnt": "tx_count",
+    "FlowInExNtv": "exch_in",
+    "FlowOutExNtv": "exch_out",
+    "SplyExNtv": "exch_supply",
+    "IssTotUSD": "issuance_usd",
+}
+
+
+def fetch_coinmetrics(con):
+    lasts = [last_date(con, m) for m in CM_METRICS.values()]
+    if all(lasts):
+        start = ds(datetime.strptime(min(lasts), "%Y-%m-%d").date() - timedelta(days=7))
+    else:
+        start = "2010-07-01"
+    url = ("https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=btc"
+           f"&metrics={','.join(CM_METRICS)}&frequency=1d&page_size=10000&start_time={start}")
+    buckets = {k: [] for k in CM_METRICS}
+    pages = 0
+    while url:
+        data, _ = http_json(url)
+        for r in data.get("data", []):
+            d = r["time"][:10]
+            for k in CM_METRICS:
+                if r.get(k) not in (None, ""):
+                    buckets[k].append((d, float(r[k])))
+        url = data.get("next_page_url")
+        pages += 1
+        if url:
+            time.sleep(0.7)
+    n = sum(put(con, CM_METRICS[k], v) for k, v in buckets.items())
+    return f"{n}개 값 ({start}~, {pages}페이지)"
+
+
+# ---------------------------------------------------------------- 수집: 이더리움 가격 (Coin Metrics, 2015-08~) — 2026-11-29 추가 (roi.html 자산 선택용)
+def fetch_eth(con):
+    last = last_date(con, "eth")
+    start = ds(datetime.strptime(last, "%Y-%m-%d").date() - timedelta(days=7)) if last else "2015-08-01"
+    url = ("https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=eth"
+           f"&metrics=PriceUSD&frequency=1d&page_size=10000&start_time={start}")
+    rows = []
+    while url:
+        data, _ = http_json(url)
+        rows += [(r["time"][:10], float(r["PriceUSD"])) for r in data.get("data", []) if r.get("PriceUSD") not in (None, "")]
+        url = data.get("next_page_url")
+        if url:
+            time.sleep(0.7)
+    put(con, "eth", rows)
+    return f"{len(rows)}일 ({start}~{rows[-1][0] if rows else '-'})"
+
+
+# ---------------------------------------------------------------- 수집: 테더 도미넌스 재료 — 2026-11-30 추가
+# 분자: USDT 시가총액 (Coin Metrics 무료 API, 2014-10~)
+# 분모: 전체 암호화폐 시가총액 (CoinMarketCap 웹사이트용 비공식 API, 2013-04~, 한 번에 2,200일까지라 나눠 받음)
+USDT_DOM_START = "2017-01-01"  # 그 전엔 USDT 시총이 너무 작아(수십만~수백만 달러) 도미넌스가 잡음뿐이라 뺌
+
+
+def fetch_usdt_dom(con):
+    msgs = []
+    last = last_date(con, "usdt_mcap")
+    start = ds(datetime.strptime(last, "%Y-%m-%d").date() - timedelta(days=7)) if last else "2014-10-01"
+    # USDT·ETH 시가총액 (이더리움 도미넌스도 ETH 시총 ÷ 전체 시총으로 직접 계산 — CMC 값은 2020-10부터라)
+    url = ("https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=usdt,eth"
+           f"&metrics=CapMrktCurUSD&frequency=1d&page_size=10000&start_time={start}")
+    got = {"usdt": [], "eth": []}
+    while url:
+        data, _ = http_json(url)
+        for r in data.get("data", []):
+            if r.get("CapMrktCurUSD") not in (None, ""):
+                got[r["asset"]].append((r["time"][:10], float(r["CapMrktCurUSD"])))
+        url = data.get("next_page_url")
+        if url:
+            time.sleep(0.7)
+    put(con, "usdt_mcap", got["usdt"])
+    put(con, "eth_mcap", got["eth"])
+    msgs.append(f"USDT 시총 {len(got['usdt'])}일, ETH 시총 {len(got['eth'])}일")
+    last = last_date(con, "total_mcap")
+    t = datetime.strptime(last, "%Y-%m-%d").date() - timedelta(days=7) if last else datetime(2014, 1, 1).date()
+    end = datetime.now(timezone.utc).date()
+    rows, bdom = [], []
+    while t <= end:
+        t2 = min(end, t + timedelta(days=2000))
+        a = int(datetime(t.year, t.month, t.day, tzinfo=timezone.utc).timestamp())
+        b = int(datetime(t2.year, t2.month, t2.day, 23, 59, tzinfo=timezone.utc).timestamp())
+        data, _ = http_json("https://api.coinmarketcap.com/data-api/v3/global-metrics/quotes/historical"
+                            f"?format=chart&interval=1d&timeStart={a}&timeEnd={b}")
+        for q in data.get("data", {}).get("quotes", []):
+            v = q["quote"][0].get("totalMarketCap")
+            if v:
+                rows.append((q["timestamp"][:10], float(v)))
+            if q.get("btcDominance"):
+                bdom.append((q["timestamp"][:10], float(q["btcDominance"])))
+        t = t2 + timedelta(days=1)
+        time.sleep(0.7)
+    put(con, "total_mcap", rows)
+    put(con, "btc_dom", bdom)
+    msgs.append(f"전체 시총 {len(rows)}일 (~{rows[-1][0] if rows else '-'})")
+    return ", ".join(msgs)
+
+
+# ---------------------------------------------------------------- 수집: 공포탐욕지수
+def fetch_fng(con):
+    data, _ = http_json("https://api.alternative.me/fng/?limit=0&format=json")
+    rows = [(ds(datetime.fromtimestamp(int(r["timestamp"]), timezone.utc).date()), int(r["value"]))
+            for r in data["data"]]
+    return f"{put(con, 'fng', rows)}개 값"
+
+
+# ---------------------------------------------------------------- 수집: 바이낸스 선물 (BTCUSDT)
+FAPI = "https://fapi.binance.com"
+
+
+def fetch_binance(con):
+    msgs = []
+    # 1) 펀딩비 (2019-09~ 전체 이력, 8시간마다 → 일합계 %)
+    last = last_date(con, "funding")
+    start = (datetime.strptime(last, "%Y-%m-%d").date() - timedelta(days=3)) if last else datetime(2019, 9, 1).date()
+    start_ms = int(datetime(start.year, start.month, start.day, tzinfo=timezone.utc).timestamp() * 1000)
+    daily = {}
+    while True:
+        data, _ = http_json(f"{FAPI}/fapi/v1/fundingRate?symbol=BTCUSDT&startTime={start_ms}&limit=1000")
+        if not data:
+            break
+        for r in data:
+            d = ds(datetime.fromtimestamp(r["fundingTime"] / 1000, timezone.utc).date())
+            daily[d] = daily.get(d, 0.0) + float(r["fundingRate"]) * 100
+        if len(data) < 1000:
+            break
+        start_ms = data[-1]["fundingTime"] + 1
+        time.sleep(0.3)
+    daily.pop(ds(today_utc()), None)  # 오늘은 아직 덜 끝난 날이라 제외
+    msgs.append(f"펀딩비 {put(con, 'funding', daily.items())}일")
+
+    # 2) 미결제약정 / 롱숏비율 : 바이낸스가 최근 30일만 제공 → 매일 돌리면 이력이 쌓임
+    def last30(path, field, metric, scale=1.0):
+        data, _ = http_json(f"{FAPI}{path}?symbol=BTCUSDT&period=1d&limit=30")
+        rows = [(ds(datetime.fromtimestamp(int(r["timestamp"]) / 1000, timezone.utc).date()), float(r[field]) * scale)
+                for r in data]
+        return put(con, metric, rows)
+
+    msgs.append(f"OI {last30('/futures/data/openInterestHist', 'sumOpenInterestValue', 'oi_usd')}일")
+    msgs.append(f"롱숏 {last30('/futures/data/globalLongShortAccountRatio', 'longShortRatio', 'ls_global')}일")
+    msgs.append(f"탑트레이더 {last30('/futures/data/topLongShortPositionRatio', 'longShortRatio', 'ls_top')}일")
+    return ", ".join(msgs)
+
+
+# ---------------------------------------------------------------- 수집: bitcoin-data.com (BGeometrics)
+# 무료: 시간당 10회 / 하루 15회, 최근 약 4년치, 최신 7일은 유료(1주 지연)
+# → 하루 1번만 각 지표를 호출하고, 받은 건 DB에 쌓아서 4년보다 긴 이력을 직접 만든다.
+BGD = {
+    "sopr": "sopr",
+    "sth_mvrv": "sth-mvrv",
+    "lth_mvrv": "lth-mvrv",
+    "etf_flow": "etf-flow-btc",
+    "supply_loss": "supply-loss",                # 손실 중인 공급량(BTC) — 2026-11-25 추가
+    "supply_profit_pct": "supply-in-profit-pct",  # 이익 중인 공급 비율(%) → 손실 비율 = 100 - 이 값
+}
+
+
+def _pick_value(rec, endpoint):
+    want = "".join(p.capitalize() if i else p for i, p in enumerate(endpoint.split("-"))).lower()
+    nums = {k: v for k, v in rec.items() if k not in ("d", "unixTs", "delayed", "message")
+            and isinstance(v, (int, float)) and not isinstance(v, bool)}
+    for k, v in nums.items():
+        if k.lower() == want:
+            return v
+    return next(iter(nums.values()), None)
+
+
+BGD_CSV_BACKFILL = ["supply_loss", "supply_profit_pct"]  # /csv는 2009년부터 전체 이력을 줌 → 처음 한 번만 받음
+
+
+def backfill_bgd_csv(con):
+    msgs = []
+    for metric in BGD_CSV_BACKFILL:
+        if get_state(con, f"bgd_csv_backfill:{metric}"):
+            continue
+        req = urllib.request.Request(f"https://bitcoin-data.com/v1/{BGD[metric]}/csv", headers={"User-Agent": UA})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                lines = r.read().decode("utf-8").strip().splitlines()
+        except urllib.error.HTTPError as e:
+            msgs.append(f"{metric} 전체 이력: HTTP {e.code} → 다음 실행 때 다시")
+            continue
+        rows = []
+        for line in lines[1:]:
+            p = line.split(",")
+            try:
+                rows.append((p[0], float(p[-1])))
+            except (ValueError, IndexError):
+                pass
+        msgs.append(f"{metric} 전체 이력 {put(con, metric, rows)}일")
+        set_state(con, f"bgd_csv_backfill:{metric}", ds(today_utc()))
+        con.commit()
+        time.sleep(1)
+    return msgs
+
+
+def fetch_bgd(con):
+    msgs = backfill_bgd_csv(con)
+    today = ds(today_utc())
+    for metric, ep in BGD.items():
+        if get_state(con, f"bgd_fetched:{metric}") == today:
+            msgs.append(f"{metric} 오늘 이미 받음")
+            continue
+        last = last_date(con, metric)
+        url = f"https://bitcoin-data.com/v1/{ep}"
+        if last:
+            url += "?startday=" + ds(datetime.strptime(last, "%Y-%m-%d").date() - timedelta(days=3))
+        try:
+            data, hdr = http_json(url)
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                msgs.append(f"{metric}: 호출 한도 초과 → 다음 실행 때 다시 시도")
+                break
+            raise
+        if isinstance(data, dict):
+            data = data.get("content") or data.get("data") or []
+        rows = [(r["d"], _pick_value(r, ep)) for r in data if "d" in r]
+        n = put(con, metric, rows)
+        set_state(con, f"bgd_fetched:{metric}", today)
+        con.commit()
+        msgs.append(f"{metric} {n}일")
+        rem = {k.lower(): v for k, v in hdr.items()}.get("x-ratelimit-remaining-hour")
+        if rem is not None and int(rem) <= 0:
+            msgs.append("시간당 한도 소진 → 나머지는 다음 실행 때")
+            break
+        time.sleep(1)
+    return ", ".join(msgs)
+
+
+# ---------------------------------------------------------------- 수집: 미국 연준 FRED (순유동성 재료)
+# 키 없이 CSV로 전체 이력을 받는다(각 1MB 안팎). 날짜는 FRED 관측일 기준.
+FRED = {
+    "fed_assets": "WALCL",     # 연준 총자산, 백만 달러, 주간(수요일)
+    "rrp": "RRPONTSYD",        # 역레포 잔고, 십억 달러, 일간(영업일)
+    "tga": "WTREGEN",          # 재무부 일반계정(TGA), 백만 달러, 주간(수요일)
+    "fed_tar_u": "DFEDTARU",   # 연준 기준금리 목표 범위 상단, %, 일간 (2008-12-16~)
+    "fed_tar_l": "DFEDTARL",   # 목표 범위 하단 (2008-12-16~)
+    "fed_tar_old": "DFEDTAR",  # 단일 목표금리 (~2008-12-15)
+    # 채권 — 2026-11-23 추가
+    "us10y": "DGS10",          # 미국 10년물 국채 금리, %, 일간 (1962~)
+    "us2y": "DGS2",            # 미국 2년물 국채 금리, %, 일간 (1976~)
+    "aaa_yield": "DAAA",       # 무디스 Aaa 회사채 금리, %, 일간 (1983~)
+    "baa_spread": "BAA10Y",    # 무디스 Baa 회사채 - 10년물 금리 차(신용 스프레드), %p, 일간 (1986~)
+    # 회사채·기업이익 (Bravos Research 영상 "This Time Is NOT Different…" 지표) — 2026-11-23 추가
+    "aaa_m": "AAA",            # 무디스 Aaa 회사채 금리, %, 월평균 (1919~) — 장기 차트용
+    "hqm_10y": "HQMCB10YR",    # 미 재무부 HQM 우량 회사채 금리곡선 10년, %, 월간 (1984~)
+    "hqm_2y": "HQMCB2YR",      # HQM 우량 회사채 금리곡선 2년, %, 월간 (1984~)
+    "corp_profit": "CP",       # 미국 기업이익(세후, IVA·CCAdj 반영), 십억 달러 연율, 분기 (1947~)
+    "debt_mcap": "NCBCMDPMVCE",  # 비금융기업 부채 ÷ 주식 시가총액, %, 분기 (1945~)
+}
+
+
+def fetch_fred(con):
+    msgs = []
+    for metric, sid in FRED.items():
+        req = urllib.request.Request(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}",
+                                     headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            lines = r.read().decode("utf-8").strip().splitlines()
+        rows = []
+        for line in lines[1:]:
+            d, _, v = line.partition(",")
+            try:
+                rows.append((d, float(v)))
+            except ValueError:  # 휴일 등 빈 값은 "." 또는 빈칸
+                pass
+        msgs.append(f"{sid} {put(con, metric, rows)}개 (~{rows[-1][0] if rows else '-'})")
+        time.sleep(0.5)
+    return ", ".join(msgs)
+
+
+# ---------------------------------------------------------------- 수집: 채권 ETF 가격 (야후 파이낸스, 키 없음·비공식)
+# close = 화면에 보이는 가격(분배금 미반영), adjclose = 분배금 재투자 기준(수익률·상관계수 계산용)
+YAHOO = {
+    "tlt": "TLT",     # iShares 20년+ 미국 국채 ETF (2002-07~)
+    "qlta": "QLTA",   # iShares Aaa-A 등급 회사채 ETF (2012-02~), 참고 차트에 나온 ETF
+    "spx": "^GSPC",   # S&P 500 지수 (1927~) — 2026-11-23 추가
+    "ixic": "^IXIC",  # 나스닥 종합지수 (1971~) — 2026-11-27 추가 (roi.html 자산 선택용)
+    "soxx": "SOXX",   # iShares 반도체 ETF (2001-07~) — 2026-11-27 추가
+}
+
+
+def fetch_yahoo(con):
+    msgs = []
+    for metric, sym in YAHOO.items():
+        data, _ = http_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?period1=-1500000000&period2={int(time.time())}&interval=1d")
+        r = data["chart"]["result"][0]
+        ts = r.get("timestamp") or []
+        close = r["indicators"]["quote"][0]["close"]
+        adj = r["indicators"].get("adjclose", [{}])[0].get("adjclose") or close
+        epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)  # 윈도우는 1970년 이전 fromtimestamp 불가
+        days = [ds((epoch + timedelta(seconds=t)).date()) for t in ts]
+        n = put(con, metric, zip(days, close))
+        put(con, metric + "_adj", zip(days, adj))
+        msgs.append(f"{sym} {n}일 (~{days[-1] if days else '-'})")
+        time.sleep(0.5)
+    return ", ".join(msgs)
+
+
+# ---------------------------------------------------------------- 파생 지표 + 내보내기
+META = {
+    # key: (이름, 단위, 그룹, 설명, 소수자릿수)
+    "price": ("비트코인 가격", "USD", "가격", "Coin Metrics 일별 종가(UTC 기준)", 0),
+    "drawdown": ("고점 대비 하락률", "%", "가격", "그때까지의 최고가 대비 몇 % 빠져 있는지. 0이면 신고가", 1),
+    "ret_30d": ("최근 30일 수익률", "%", "가격", "30일 전 대비 가격 변화", 1),
+    "mayer": ("메이어 배수", "배", "가격", "가격 ÷ 200일 이동평균. 0.8 아래는 역사적 저평가, 2.4 위는 과열로 봄", 2),
+    "mvrv": ("MVRV", "배", "온체인 밸류에이션", "시가총액 ÷ 실현시가총액. 1 미만이면 평균 보유자가 손실 중(역사적 바닥권)", 3),
+    "mvrv_z": ("MVRV Z-Score", "", "온체인 밸류에이션", "(시총-실현시총) ÷ 시총 표준편차. 그날까지의 데이터로만 계산(미래 데이터 미사용). 0 근처 바닥, 7 이상 과열", 2),
+    "nupl": ("NUPL", "", "온체인 밸류에이션", "순 미실현 손익 = 1 - 1/MVRV. 0 미만 항복, 0.75 이상 광기", 3),
+    "realized_price": ("실현가격", "USD", "온체인 밸류에이션", "모든 코인이 마지막으로 움직인 가격의 평균 = 시장 평균 매수단가", 0),
+    "puell": ("퓨엘 배수", "배", "채굴자", "일 채굴수익(USD) ÷ 365일 평균. 0.5 아래 채굴자 압박(바닥권), 4 위 과열", 2),
+    "hash_ribbon": ("해시 리본", "배", "채굴자", "해시레이트 30일 평균 ÷ 60일 평균. 1 미만이면 채굴자 항복 구간", 3),
+    "hashrate": ("해시레이트", "TH/s", "채굴자", "네트워크 연산력", 0),
+    "active_addr": ("활성 주소 수", "개", "네트워크", "하루 동안 거래에 참여한 주소 수", 0),
+    "tx_count": ("트랜잭션 수", "건", "네트워크", "하루 거래 건수", 0),
+    "exch_netflow": ("거래소 순유입", "BTC", "거래소", "거래소 입금 - 출금 (하루). 플러스면 팔려고 들어오는 물량", 0),
+    "exch_netflow_7d": ("거래소 순유입 7일 합", "BTC", "거래소", "최근 7일 거래소 순유입 합계", 0),
+    "exch_supply": ("거래소 보유량", "BTC", "거래소", "Coin Metrics가 추적하는 거래소 지갑 잔고", 0),
+    "exch_supply_chg_30d": ("거래소 보유량 30일 변화", "%", "거래소", "30일 전 대비 거래소 잔고 변화율. 마이너스면 코인이 빠져나가는 중", 2),
+    "fng": ("공포탐욕지수", "", "심리", "alternative.me. 0~24 극단적 공포, 75~100 극단적 탐욕 (2018-02~)", 0),
+    "funding": ("펀딩비 (일 합계)", "%", "파생", "바이낸스 BTCUSDT 무기한 펀딩비 하루 합계. 마이너스면 숏이 롱에게 지불(숏 과열) (2019-09~)", 4),
+    "funding_7d": ("펀딩비 7일 평균", "%/일", "파생", "펀딩비 일합계의 7일 평균", 4),
+    "oi_usd": ("미결제약정", "USD", "파생", "바이낸스 BTCUSDT 미결제약정. 바이낸스가 30일치만 주므로 매일 수집하며 쌓임", 0),
+    "oi_chg_7d": ("미결제약정 7일 변화", "%", "파생", "7일 전 대비 OI 변화율", 1),
+    "ls_global": ("롱숏 계정 비율", "배", "파생", "바이낸스 전체 계정 중 롱 계정 ÷ 숏 계정. 높을수록 개미가 롱에 쏠림 (매일 수집하며 쌓임)", 2),
+    "ls_top": ("탑트레이더 롱숏(포지션)", "배", "파생", "바이낸스 상위 트레이더 포지션 기준 롱 ÷ 숏 (매일 수집하며 쌓임)", 2),
+    "sopr": ("SOPR", "", "온체인 손익", "그날 움직인 코인의 매도가 ÷ 매수가. 1 미만이면 손절 물량 우세 (bitcoin-data.com, 1주 지연)", 4),
+    "sth_mvrv": ("단기보유자 MVRV", "배", "온체인 손익", "155일 미만 보유자의 평균 수익 상태. 1 미만이면 최근 매수자가 물려 있음 (1주 지연)", 3),
+    "lth_mvrv": ("장기보유자 MVRV", "배", "온체인 손익", "155일 이상 보유자의 평균 수익 상태 (1주 지연)", 3),
+    "etf_flow": ("현물 ETF 순유입", "BTC", "거래소", "미국 현물 ETF 하루 순유입 (bitcoin-data.com, 1주 지연)", 0),
+    "supply_loss_pct": ("손실 공급 비율", "%", "온체인 손익", "전체 비트코인 중 지금 가격이 마지막으로 움직였을 때 가격보다 낮은(손실 중인) 코인 비율 = 100 - 이익 공급 비율. 50% 넘으면 손실 공급이 이익 공급보다 많음(약세장 바닥권에서 나오던 신호) (bitcoin-data.com, 1주 지연)", 1),
+    "supply_loss": ("손실 공급량", "BTC", "온체인 손익", "손실 중인 비트코인 개수 (bitcoin-data.com, 1주 지연)", 0),
+    "fed_rate": ("연준 기준금리 (상단)", "%", "유동성(매크로)", "미국 연준 기준금리 목표 범위의 상단 (FRED DFEDTARU, 2008-12 이전은 단일 목표금리 DFEDTAR). 예: 3.75~4.00%면 4.00", 2),
+    "fed_rate_chg_1y": ("기준금리 1년 변화", "%p", "유동성(매크로)", "1년 전 대비 기준금리 변화(%p). 플러스면 인상 사이클, 마이너스면 인하 사이클", 2),
+    "net_liq": ("미국 순유동성 (조 달러)", "조 달러", "유동성(매크로)", "연준 총자산 - 역레포 - 재무부 계좌(TGA). 미국 연준 FRED 데이터(WALCL·RRPONTSYD·WTREGEN). 늘면 시장에 돈이 풀리는 중", 2),
+    "net_liq_chg_1y": ("순유동성 1년 변화", "%", "유동성(매크로)", "1년 전 대비 순유동성 변화율. 마이너스면 돈이 빠지는 중(긴축)", 1),
+    "us10y": ("미국 10년물 금리", "%", "채권", "미국 국채 10년물 수익률 (FRED DGS10). 금리가 오르면 채권 가격은 내림", 2),
+    "us2y": ("미국 2년물 금리", "%", "채권", "미국 국채 2년물 수익률 (FRED DGS2). 기준금리 기대를 가장 빨리 반영", 2),
+    "t10y2y": ("장단기 금리차 (10년-2년)", "%p", "채권", "10년물 - 2년물. 마이너스면 장단기 역전(경기침체 신호로 자주 언급됨)", 2),
+    "aaa_yield": ("Aaa 회사채 금리", "%", "채권", "무디스 Aaa 등급 회사채 수익률 (FRED DAAA). 우량 회사채 금리", 2),
+    "baa_spread": ("신용 스프레드 (Baa-10년물)", "%p", "채권", "무디스 Baa 회사채 금리 - 10년물 국채 금리 (FRED BAA10Y). 벌어지면 시장이 기업 부도 위험을 크게 봄(위험회피)", 2),
+    "usdt_dom": ("테더 도미넌스 (USDT.D)", "%", "심리", "USDT 시가총액 ÷ 전체 암호화폐 시가총액. 오르면 돈이 코인에서 빠져 달러(테더)로 대피하는 중 = 위험회피, 내리면 위험선호. 비트코인과 반대로 움직이는 편 (Coin Metrics USDT 시총 ÷ CoinMarketCap 전체 시총, 2017~)", 2),
+    "tlt": ("미국 장기국채 ETF (TLT)", "USD", "채권", "iShares 20년+ 미국 국채 ETF 종가 (야후 파이낸스). 금리와 반대로 움직임", 2),
+    "qlta": ("Aaa-A 회사채 ETF (QLTA)", "USD", "채권", "iShares Aaa-A 등급 회사채 ETF 종가 (야후 파이낸스). 참고 차트(S&P 500 vs AAA 회사채)에 쓰인 ETF", 2),
+    "corr_btc_tlt_3m": ("BTC-장기국채 상관계수 (3개월)", "", "채권", "비트코인과 TLT의 일간 수익률 상관계수, 최근 60거래일. +1이면 같이 움직임, -1이면 반대, 0 근처면 무관. 그날까지의 데이터만 사용", 2),
+    "corr_btc_tlt_1y": ("BTC-장기국채 상관계수 (1년)", "", "채권", "비트코인과 TLT의 일간 수익률 상관계수, 최근 250거래일", 2),
+    "corr_btc_qlta_3m": ("BTC-우량회사채 상관계수 (3개월)", "", "채권", "비트코인과 QLTA의 일간 수익률 상관계수, 최근 60거래일", 2),
+    "spx": ("S&P 500", "pt", "주식·기업", "S&P 500 지수 종가 (야후 파이낸스). 주말·휴일은 직전 값", 0),
+    "ixic": ("나스닥", "pt", "주식·기업", "나스닥 종합지수 종가 (야후 파이낸스, 1971~). 주말·휴일은 직전 값", 0),
+    "soxx": ("SOXX", "$", "주식·기업", "iShares 반도체 ETF 종가 (야후 파이낸스, 2001~, 분배금 미반영). 주말·휴일은 직전 값", 2),
+    "corp_curve": ("회사채 금리차 (10년-2년)", "%p", "주식·기업", "미 재무부 HQM 우량 회사채 금리곡선의 10년 - 2년 (월간). 오르면 기업 자금 사정이 풀리고, 내리면 빡빡해짐. 영상에선 약 1년 반 뒤 기업이익을 앞서 보여준다고 함. 발표 시차를 고려해 해당 월 다음 달 15일부터 반영", 2),
+    "profit_yoy": ("미국 기업이익 증가율 (1년)", "%", "주식·기업", "미국 기업이익(세후, FRED CP) 1년 전 분기 대비 증가율. 발표가 늦어 분기 끝 + 60일부터 반영", 1),
+    "debt_mcap": ("기업 부채 ÷ 시가총액", "%", "주식·기업", "미국 비금융기업 부채 ÷ 주식 시가총액 (연준 Z.1, FRED NCBCMDPMVCE, 분기). 2002·2009년엔 50% 안팎, 지금은 역사적으로 낮음. 분기 끝 + 70일부터 반영", 1),
+    "corr_btc_10y_3m": ("BTC-10년물 금리 상관계수 (3개월)", "", "채권", "비트코인 일간 수익률과 10년물 금리 일간 변화의 상관계수, 최근 60거래일. 마이너스면 '금리 오르면 비트코인 약세'", 2),
+    "liq_risk": ("유동성 리스크 (자체 근사치)", "", "유동성(매크로)", "코웬(ITC) 지표가 아닌 자체 근사치. 순유동성 1년 변화가 과거(그날까지의 데이터만 사용) 중 얼마나 나쁜 편인지를 0~1로 표시. 1에 가까울수록 유동성이 빡빡함", 2),
+}
+
+
+def sma(arr, n):
+    out, s, q = [None] * len(arr), 0.0, []
+    for i, v in enumerate(arr):
+        if v is None:
+            out[i] = None
+            continue
+        q.append(v)
+        s += v
+        if len(q) > n:
+            s -= q.pop(0)
+        if len(q) == n:
+            out[i] = s / n
+    return out
+
+
+def pct_change(arr, n):
+    return [((arr[i] / arr[i - n] - 1) * 100) if i >= n and arr[i] is not None and arr[i - n] not in (None, 0) else None
+            for i in range(len(arr))]
+
+
+def export(con):
+    rows = con.execute("SELECT metric, date, value FROM obs").fetchall()
+    raw = {}
+    for m, d, v in rows:
+        raw.setdefault(m, {})[d] = v
+    if "price" not in raw:
+        print("가격 데이터가 없어서 내보내기를 건너뜀")
+        return
+    start = min(raw["price"])
+    end = max(max(v) for v in raw.values())
+    dates, d = [], datetime.strptime(start, "%Y-%m-%d").date()
+    endd = datetime.strptime(end, "%Y-%m-%d").date()
+    while d <= endd:
+        dates.append(ds(d))
+        d += timedelta(days=1)
+    col = lambda m: [raw.get(m, {}).get(x) for x in dates]
+
+    S = {m: col(m) for m in ["price", "mvrv", "fng", "funding", "oi_usd", "ls_global", "ls_top", "active_addr",
+                              "tx_count", "hashrate", "exch_supply", "sopr", "sth_mvrv", "lth_mvrv", "etf_flow",
+                              "supply_loss"]}
+    S["supply_loss_pct"] = [100 - v if v is not None else None for v in col("supply_profit_pct")]
+    price, mcap, mvrv, supply = S["price"], col("mcap"), S["mvrv"], col("supply")
+
+    # 실현시총 = 시총 / MVRV  → 실현가격, NUPL, MVRV-Z (확장 표준편차 = 미래 데이터 미사용)
+    rc = [mc / mv if mc and mv else None for mc, mv in zip(mcap, mvrv)]
+    S["realized_price"] = [r / s if r and s else None for r, s in zip(rc, supply)]
+    S["nupl"] = [1 - 1 / mv if mv else None for mv in mvrv]
+    z, n, mean, m2 = [], 0, 0.0, 0.0
+    for mc, r in zip(mcap, rc):
+        if mc is None or r is None:
+            z.append(None)
+            continue
+        n += 1
+        delta = mc - mean
+        mean += delta / n
+        m2 += delta * (mc - mean)
+        sd = math.sqrt(m2 / n) if n > 1 else 0
+        z.append((mc - r) / sd if n >= 365 and sd > 0 else None)
+    S["mvrv_z"] = z
+
+    ma200 = sma(price, 200)
+    S["mayer"] = [p / m if p and m else None for p, m in zip(price, ma200)]
+    ath, dd = 0, []
+    for p in price:
+        if p is None:
+            dd.append(None)
+            continue
+        ath = max(ath, p)
+        dd.append((p / ath - 1) * 100)
+    S["drawdown"] = dd
+    S["ret_30d"] = pct_change(price, 30)
+
+    iss = col("issuance_usd")
+    iss365 = sma(iss, 365)
+    S["puell"] = [a / b if a and b else None for a, b in zip(iss, iss365)]
+    h30, h60 = sma(S["hashrate"], 30), sma(S["hashrate"], 60)
+    S["hash_ribbon"] = [a / b if a and b else None for a, b in zip(h30, h60)]
+
+    ein, eout = col("exch_in"), col("exch_out")
+    S["exch_netflow"] = [a - b if a is not None and b is not None else None for a, b in zip(ein, eout)]
+    nf7 = sma(S["exch_netflow"], 7)
+    S["exch_netflow_7d"] = [v * 7 if v is not None else None for v in nf7]
+    S["exch_supply_chg_30d"] = pct_change(S["exch_supply"], 30)
+
+    f7 = sma(S["funding"], 7)
+    S["funding_7d"] = f7
+    S["oi_chg_7d"] = pct_change(S["oi_usd"], 7)
+
+    # 순유동성: 주간·일간 데이터를 날짜별로 마지막 값으로 채운 뒤 계산 (세 값이 모두 있는 날부터)
+    def ffill(m):
+        src, last, out = raw.get(m, {}), None, []
+        for x in dates:
+            last = src.get(x, last)
+            out.append(last)
+        return out
+
+    fa, rrp, tga = ffill("fed_assets"), ffill("rrp"), ffill("tga")
+    # 단위: WALCL·WTREGEN 백만 달러, RRPONTSYD 십억 달러 → 조 달러
+    S["net_liq"] = [(a - r * 1000 - t) / 1e6 if None not in (a, r, t) else None for a, r, t in zip(fa, rrp, tga)]
+    S["net_liq_chg_1y"] = pct_change(S["net_liq"], 365)
+    # 유동성 리스크(자체): 1년 변화율의 확장 백분위를 뒤집음(그날까지 데이터만 → 백테스트에 미래 안 섞임)
+    import bisect
+    seen, risk = [], []
+    for v in S["net_liq_chg_1y"]:
+        if v is None:
+            risk.append(None)
+            continue
+        bisect.insort(seen, v)
+        risk.append(1 - bisect.bisect_left(seen, v) / (len(seen) - 1) if len(seen) >= 365 else None)
+    S["liq_risk"] = risk
+
+    # 연준 기준금리: 범위 상단(2008-12-16~), 그 전은 단일 목표금리
+    tu, told = ffill("fed_tar_u"), ffill("fed_tar_old")
+    S["fed_rate"] = [u if u is not None else o for u, o in zip(tu, told)]
+    fr = S["fed_rate"]
+    S["fed_rate_chg_1y"] = [fr[i] - fr[i - 365] if i >= 365 and fr[i] is not None and fr[i - 365] is not None else None
+                            for i in range(len(fr))]
+
+    # 채권: 거래일 값은 주말·휴일에 직전 값으로 채움(차트·조건 분석용)
+    for m in ["us10y", "us2y", "aaa_yield", "baa_spread", "tlt", "qlta"]:
+        S[m] = ffill(m)
+    S["t10y2y"] = [a - b if a is not None and b is not None else None for a, b in zip(S["us10y"], S["us2y"])]
+    # 테더 도미넌스(%) = USDT 시총 ÷ 전체 암호화폐 시총 (둘 다 그날 값이 있을 때만)
+    um, tm = raw.get("usdt_mcap", {}), raw.get("total_mcap", {})
+    S["usdt_dom"] = [um[x] / tm[x] * 100 if x >= USDT_DOM_START and x in um and x in tm and tm[x] else None for x in dates]
+
+    # 롤링 상관계수: 채권 거래일끼리 수익률을 맞춰 계산(비트코인도 같은 두 날짜 사이 수익률).
+    # 그 거래일에 값을 적고 다음 거래일 전까지 그대로 채움. 그날까지의 데이터만 사용.
+    def rolling_corr(other, window, kind="ret"):
+        src = raw.get(other, {})
+        out, last, prev, xs, ys = [None] * len(dates), None, None, [], []
+        for i, x in enumerate(dates):
+            b, p = src.get(x), price[i]
+            if b is not None and p and (kind != "ret" or b > 0):
+                if prev is not None:
+                    pb, pp = prev
+                    xs.append(math.log(p / pp))
+                    ys.append(math.log(b / pb) if kind == "ret" else b - pb)
+                    if len(xs) > window:
+                        xs.pop(0); ys.pop(0)
+                    if len(xs) == window:
+                        mx, my = sum(xs) / window, sum(ys) / window
+                        sxy = sum((a - mx) * (c - my) for a, c in zip(xs, ys))
+                        sxx = sum((a - mx) ** 2 for a in xs)
+                        syy = sum((c - my) ** 2 for c in ys)
+                        last = sxy / math.sqrt(sxx * syy) if sxx > 0 and syy > 0 else None
+                prev = (b, p)
+            out[i] = last
+        return out
+
+    S["corr_btc_tlt_3m"] = rolling_corr("tlt_adj", 60)
+    S["corr_btc_tlt_1y"] = rolling_corr("tlt_adj", 250)
+    S["corr_btc_qlta_3m"] = rolling_corr("qlta_adj", 60)
+    S["corr_btc_10y_3m"] = rolling_corr("us10y", 60, kind="diff")
+
+    # 주식·기업 (영상 지표) — 월간·분기 값은 '발표된 뒤'부터 쓰도록 날짜를 미뤄서 채움(백테스트에 미래 안 섞이게)
+    S["spx"] = ffill("spx")
+    S["ixic"] = ffill("ixic")   # 2026-11-27 추가 (조건 분석 수익률 대상·채권 카드)
+    S["soxx"] = ffill("soxx")
+
+    def shift_month(d, months, days=0):
+        y, m = int(d[:4]), int(d[5:7]) + months
+        y, m = y + (m - 1) // 12, (m - 1) % 12 + 1
+        return ds(datetime(y, m, 1).date() + timedelta(days=days))
+
+    def lagged(src, months, days):
+        moved = {shift_month(d, months, days): v for d, v in src.items()}
+        last, out = None, []
+        for x in dates:
+            last = moved.get(x, last)
+            out.append(last)
+        return out
+
+    h10, h2 = raw.get("hqm_10y", {}), raw.get("hqm_2y", {})
+    S["corp_curve"] = lagged({d: h10[d] - h2[d] for d in h10 if d in h2}, 1, 14)
+    cp = raw.get("corp_profit", {})
+    cp_yoy = {}
+    for d, v in cp.items():
+        prev = cp.get(f"{int(d[:4]) - 1}{d[4:]}")
+        if prev:
+            cp_yoy[d] = (v / prev - 1) * 100
+    S["profit_yoy"] = lagged(cp_yoy, 3, 60)
+    S["debt_mcap"] = lagged(raw.get("debt_mcap", {}), 3, 70)
+    export_macro(raw, cp_yoy)
+
+    def rnd(v, k):
+        if v is None:
+            return None
+        if abs(v) >= 1000:
+            return round(v)
+        return float(f"{v:.6g}")
+
+    series = {k: [rnd(v, k) for v in S[k]] for k in META if k in S and any(v is not None for v in S[k])}
+    out = {
+        "updated": datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M (KST)"),
+        "dates": dates,
+        "meta": {k: dict(zip(["label", "unit", "group", "desc", "dp"], META[k])) for k in series},
+        "series": series,
+        # 실제 마지막 관측일 (주식은 ffill로 끝까지 채워져 있어서, 수익률 계산은 이 날까지만)
+        "lastobs": {k: max(raw[k]) for k in ("price", "spx", "ixic", "soxx") if raw.get(k)},
+    }
+    with open(JS_PATH, "w", encoding="utf-8") as f:
+        f.write("window.BTC_DATA = ")
+        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+        f.write(";\n")
+    print(f"내보내기 완료: {JS_PATH}  ({len(dates)}일 × {len(series)}개 지표, {os.path.getsize(JS_PATH)//1024}KB)")
+
+
+MACRO_PATH = os.path.join(DATA_DIR, "macro.js")
+
+
+def export_macro(raw, cp_yoy):
+    """장기 월간 데이터(1945~) → data/macro.js. 영상처럼 수십 년 차트를 그리기 위한 것.
+    날짜는 관측 월 기준(발표 시차 미반영 — 그림 보기용)."""
+    def monthly_last(src):   # 일간 → 월말 값
+        out = {}
+        for d in sorted(src):
+            out[d[:7]] = src[d]
+        return out
+
+    def monthly_mean(src):   # 일간 → 월평균
+        acc = {}
+        for d, v in src.items():
+            acc.setdefault(d[:7], []).append(v)
+        return {m: sum(a) / len(a) for m, a in acc.items()}
+
+    def quarterly(src):      # 분기 첫 달 값 → 그 분기 3개월에 채움
+        out = {}
+        for d, v in src.items():
+            y, m = int(d[:4]), int(d[5:7])
+            for k in range(3):
+                out[f"{y}-{m + k:02d}"] = v
+        return out
+
+    def first_of_month(src):
+        return {d[:7]: v for d, v in src.items()}
+
+    h10, h2 = first_of_month(raw.get("hqm_10y", {})), first_of_month(raw.get("hqm_2y", {}))
+    M = {
+        "spx": monthly_last(raw.get("spx", {})),
+        "btc": monthly_last(raw.get("price", {})),
+        "qlta": monthly_last(raw.get("qlta", {})),
+        "tlt": monthly_last(raw.get("tlt", {})),
+        "aaa": first_of_month(raw.get("aaa_m", {})),
+        "us10y": monthly_mean(raw.get("us10y", {})),
+        "hqm_10y": h10,
+        "hqm_2y": h2,
+        "corp_curve": {m: h10[m] - h2[m] for m in h10 if m in h2},
+        "profit_yoy": quarterly(cp_yoy),
+        "debt_mcap": quarterly(raw.get("debt_mcap", {})),
+    }
+    start = "1945-01"
+    end = max(max(v) for v in M.values() if v)
+    months, y, m = [], 1945, 1
+    while f"{y}-{m:02d}" <= end:
+        months.append(f"{y}-{m:02d}")
+        m += 1
+        if m > 12:
+            y, m = y + 1, 1
+    rnd = lambda v: None if v is None else (round(v, 2) if abs(v) >= 100 else float(f"{v:.5g}"))
+    out = {"months": months, "series": {k: [rnd(v.get(x)) for x in months] for k, v in M.items()}}
+    with open(MACRO_PATH, "w", encoding="utf-8") as f:
+        f.write("window.MACRO_DATA = ")
+        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+        f.write(";\n")
+    print(f"장기 월간 데이터: {MACRO_PATH} ({len(months)}개월, {os.path.getsize(MACRO_PATH)//1024}KB)")
+
+
+STOCKS_PATH = os.path.join(DATA_DIR, "stocks.js")
+STOCKS = {  # roi.html 자산 선택용 (key: DB metric) — 2026-11-27 추가
+    "ixic": {"name": "나스닥", "full": "나스닥 종합지수", "unit": "pt"},
+    "spx": {"name": "S&P 500", "full": "S&P 500 지수", "unit": "pt"},
+    "soxx": {"name": "SOXX", "full": "iShares 반도체 ETF (SOXX)", "unit": "$"},
+    "eth": {"name": "이더리움", "full": "이더리움", "unit": "$", "crypto": True},  # 2026-11-29 추가 (Coin Metrics, 24시간 거래)
+    # 도미넌스(%) — 2026-11-30 추가. th = 사이클 고점·바닥 자동 판정 기준(고점에서 몇 % 빠지면 하락장)
+    "usdt_dom": {"name": "테더 도미넌스", "full": "테더 도미넌스 (USDT 시총 ÷ 전체 암호화폐 시총, Coin Metrics·CoinMarketCap)", "unit": "%", "crypto": True, "th": 0.3},
+    "btc_dom": {"name": "비트코인 도미넌스", "full": "비트코인 도미넌스 (CoinMarketCap)", "unit": "%", "crypto": True, "th": 0.15},
+    "eth_dom": {"name": "이더리움 도미넌스", "full": "이더리움 도미넌스 (ETH 시총 ÷ 전체 암호화폐 시총, Coin Metrics·CoinMarketCap)", "unit": "%", "crypto": True, "th": 0.3},
+}
+
+
+def export_stocks(con):
+    """주식 지수·ETF 종가 → data/stocks.js. 날짜는 첫 거래일부터 하루 단위, 거래 없는 날은 null.
+    (분배금 미반영 종가. 지수는 원래 배당 미포함)"""
+    out = {"updated": datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M (KST)"), "assets": {}}
+    for m, info in STOCKS.items():
+        if m in ("usdt_dom", "eth_dom"):  # 저장된 값이 아니라 (USDT/ETH 시총 ÷ 전체 시총)으로 계산
+            tm = dict(con.execute("SELECT date, value FROM obs WHERE metric='total_mcap'").fetchall())
+            rows = [(d, v / tm[d] * 100) for d, v in con.execute("SELECT date, value FROM obs WHERE metric=? ORDER BY date", (m.replace("_dom", "_mcap"),)) if tm.get(d) and (m != "usdt_dom" or d >= USDT_DOM_START)]
+        else:
+            rows = con.execute("SELECT date, value FROM obs WHERE metric=? ORDER BY date", (m,)).fetchall()
+        if not rows:
+            continue
+        d0 = datetime.strptime(rows[0][0], "%Y-%m-%d").date()
+        n = (datetime.strptime(rows[-1][0], "%Y-%m-%d").date() - d0).days + 1
+        arr = [None] * n
+        for d, v in rows:
+            arr[(datetime.strptime(d, "%Y-%m-%d").date() - d0).days] = round(v, 2)
+        out["assets"][m] = dict(info, start=ds(d0), p=arr)
+    # 연준 기준금리(상단, %) 전체 이력 — roi.html 기준점 차트 아래 금리 차트용 (2026-11-27 추가)
+    # 2008-12-16부터 목표 범위 상단(DFEDTARU), 그 전은 단일 목표금리(DFEDTAR, 1982-09~). 하루 단위로 직전 값 채움
+    fr = dict(con.execute("SELECT date, value FROM obs WHERE metric='fed_tar_old'").fetchall())
+    fr.update(con.execute("SELECT date, value FROM obs WHERE metric='fed_tar_u'").fetchall())
+    if fr:
+        d0 = datetime.strptime(min(fr), "%Y-%m-%d").date()
+        d1 = datetime.strptime(max(fr), "%Y-%m-%d").date()
+        arr, last = [], None
+        for k in range((d1 - d0).days + 1):
+            last = fr.get(ds(d0 + timedelta(days=k)), last)
+            arr.append(last)
+        out["fed"] = {"name": "연준 기준금리 (상단)", "start": ds(d0), "p": arr}
+    with open(STOCKS_PATH, "w", encoding="utf-8") as f:
+        f.write("window.STOCK_DATA = ")
+        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+        f.write(";\n")
+    print(f"주식 가격(ROI용): {STOCKS_PATH} ({', '.join(out['assets'])}, {os.path.getsize(STOCKS_PATH)//1024}KB)")
+
+
+# ---------------------------------------------------------------- main
+def main():
+    con = db()
+    if "--export" not in sys.argv:
+        for name, fn in [("Coin Metrics", fetch_coinmetrics), ("이더리움", fetch_eth), ("테더 도미넌스", fetch_usdt_dom), ("공포탐욕", fetch_fng),
+                         ("바이낸스 선물", fetch_binance), ("bitcoin-data.com", fetch_bgd),
+                         ("연준 FRED", fetch_fred), ("야후 채권·주식", fetch_yahoo)]:
+            try:
+                msg = fn(con)
+                con.commit()
+                print(f"[OK]   {name}: {msg}")
+            except Exception as e:  # 한 소스가 실패해도 나머지는 계속
+                con.rollback()
+                print(f"[실패] {name}: {type(e).__name__}: {e}")
+        set_state(con, "last_run", datetime.now(timezone.utc).isoformat())
+        con.commit()
+    export(con)
+    export_stocks(con)
+    con.close()
+
+
+if __name__ == "__main__":
+    main()
