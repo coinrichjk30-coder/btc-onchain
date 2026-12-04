@@ -7,7 +7,8 @@
 |---|---|
 | 데이터 업데이트 + 대시보드 열기 | 바탕화면 **"BTC 데이터 수집"** 바로가기 더블클릭 (= 이 폴더의 `update.bat`). 언제 눌러도 됨 — bitcoin-data.com 지표는 하루 1번만 받고 나머지는 최신까지 채움 |
 | 대시보드만 열기 | `dashboard.html` 더블클릭 |
-| 아무 컴퓨터·휴대폰에서 보기 (2026-12-04) | GitHub Pages 주소(아래 "온라인 대시보드"). 공개 저장소, GitHub Actions가 매일 10:30(한국 시간)에 수집·배포 |
+| 아무 컴퓨터·휴대폰에서 보기 (2026-12-04) | **https://coinrichjk30-coder.github.io/btc-onchain/** (ROI는 `/roi.html`). 공개 저장소 github.com/coinrichjk30-coder/btc-onchain. GitHub Actions(`.github/workflows/collect.yml`)가 매일 10:30(한국 시간)에 수집·배포, 저장소 Actions 탭 → collect → Run workflow로 바로 실행도 가능. 누적 DB는 `db` 브랜치(파일 하나 덮어쓰기), 원드라이브 PC의 DB와는 따로 쌓임. **바이낸스 선물(펀딩비·OI·롱숏)은 GitHub 서버(미국)에서 막힘(HTTP 451)** → 온라인판은 이 4개 지표가 2026-12-04에서 멈춤 |
+| 코드 고친 뒤 | 이 폴더가 git 저장소 → `git add -A; git commit -m "..."; git push` 하면 다음 수집 때(또는 Run workflow) 온라인판에 반영 |
 | 매일 자동 수집 (이 PC) | 2026-11-17에 한 PC에만 등록함 (매일 10:00, 작업 이름 "BTC onchain collect"). 다른 PC엔 등록하지 말 것. 폴더를 원드라이브로 옮길 때 작업 경로도 바꿈 |
 | 자동 수집 해제 | `schtasks /delete /tn "BTC onchain collect" /f` |
 
