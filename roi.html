@@ -540,7 +540,7 @@ svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
     $("anchorPre").value = String(pre);
     const baseStart = pre > 0 && (st.anchorBase || "start") === "start";
     $("anchorBase").value = baseStart ? "start" : "event"; $("anchorBase").disabled = pre === 0;
-    const bi = (it) => { if (!baseStart) return it.i; const j = nextPriced(Math.max(pFirst, it.i - pre)); return j < 0 || j > it.i ? it.i : j; };
+    const bi = (it) => { if (!baseStart) return it.i >= pFirst ? it.i : pFirst; const j = nextPriced(Math.max(pFirst, it.i - pre)); return j < 0 || j > it.i ? it.i : j; };
     const zeroLab = baseStart ? `${pre}일 전` : "기준일";
     // 사례가 8개 넘으면 처음엔 최근 8개만 색으로 표시 (나머지는 칩을 눌러 켬)
     const names = set.items.map((it) => it.name);
@@ -550,10 +550,11 @@ svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
     // 기준일이 아직 안 온 이벤트: '이전 구간 시작일' 기준이고 그 시작일이 지났을 때만 표시
     const skipped = [];
     // 자료 시작일(예: 이더리움 2015-08-08)보다 앞선 구간은 값이 없음 → 이름에 표시 (2026-12-04)
-    const D0 = dates[pFirst], noData = [], partData = [];
+    const D0 = dates[pFirst], noData = [], partData = []; let baseMoved = false;
     const items = set.items.map((it, n) => {
       let label = it.future ? `${it.name} (D-${it.i - pLast})` : it.name;
       if (!it.future && it.i + H < pFirst) { label += " · 자료 없음"; noData.push(it.name); }
+      else if ((baseStart ? it.i - pre : it.i) < pFirst) { label += ` · ${D0}부터, 그날 가격 기준`; partData.push(it.name); baseMoved = true; }
       else if (it.i - pre < pFirst) { label += ` · ${D0}부터`; partData.push(it.name); }
       return Object.assign({}, it, { label, color: `var(${SLOTS[n % SLOTS.length]})` }); })
       .filter((it) => { const ok = !it.future || (baseStart && it.i - pre <= pLast); if (!ok) skipped.push(it.name); return ok; });
@@ -635,7 +636,7 @@ svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
       tr.append(el("td"), el("td"), el("td")); tb.appendChild(tr);
     }
     t.appendChild(tb);
-    $("anchorNote").textContent = (baseStart ? `수익률은 모두 기준일 ${pre}일 전 가격 대비 (예: +30일 = ${pre}일 전에 사서 기준일 30일 뒤까지). ` : pre ? "수익률은 기준일 가격 대비. " : "") + (set.event ?"이벤트 날짜는 events.js에서 수정·추가할 수 있어요. " : "") + (set.id === "peak" && IS_BTC ? "마지막 고점은 '현재 사이클 최고가'(2022 바닥 이후)로 자동 계산. " : "") + (items.some((it) => it.future && !it.upcoming) ? "상장 전 종목은 30일 전부터 오늘까지만 그려지고, 상장일이 지나면 자동으로 이어져요. " : "") + (items.some((it) => it.upcoming) ? "예정된 반감기는 기준일 전 구간만 오늘까지 그려지고, 날짜가 지나면 자동으로 이어져요 (예정일은 roi.html의 HALVINGS에서 수정). " : "") + (noData.length || partData.length ? `${AINFO.name} 자료는 ${D0}부터 있어서 ${noData.length ? noData.join(", ") + "은(는) 그릴 값이 없고" : ""}${noData.length && partData.length ? " " : ""}${partData.length ? partData.join(", ") + "은(는) " + D0 + "부터 그려져요" : ""}${partData.length && baseStart ? ` (0% 기준도 ${D0} 가격)` : ""}. ` : "") + (skipped.length ? `아직 오지 않은 날짜라 제외: ${skipped.join(", ")}${baseStart ? "" : " ('0% 기준: 이전 구간 시작일'로 바꾸면 상장 전 구간이 보여요)"}` : "");
+    $("anchorNote").textContent = (baseStart ? `수익률은 모두 기준일 ${pre}일 전 가격 대비 (예: +30일 = ${pre}일 전에 사서 기준일 30일 뒤까지). ` : pre ? "수익률은 기준일 가격 대비. " : "") + (set.event ?"이벤트 날짜는 events.js에서 수정·추가할 수 있어요. " : "") + (set.id === "peak" && IS_BTC ? "마지막 고점은 '현재 사이클 최고가'(2022 바닥 이후)로 자동 계산. " : "") + (items.some((it) => it.future && !it.upcoming) ? "상장 전 종목은 30일 전부터 오늘까지만 그려지고, 상장일이 지나면 자동으로 이어져요. " : "") + (items.some((it) => it.upcoming) ? "예정된 반감기는 기준일 전 구간만 오늘까지 그려지고, 날짜가 지나면 자동으로 이어져요 (예정일은 roi.html의 HALVINGS에서 수정). " : "") + (noData.length || partData.length ? `${AINFO.name} 자료는 ${D0}부터 있어서 ${noData.length ? noData.join(", ") + "은(는) 그릴 값이 없고" : ""}${noData.length && partData.length ? " " : ""}${partData.length ? partData.join(", ") + "은(는) " + D0 + "부터 그려져요" : ""}${baseMoved ? ` (기준일 가격이 없는 선은 ${D0} 가격을 0%로 잡음 — 다른 선과 출발점이 달라요)` : ""}. ` : "") + (skipped.length ? `아직 오지 않은 날짜라 제외: ${skipped.join(", ")}${baseStart ? "" : " ('0% 기준: 이전 구간 시작일'로 바꾸면 상장 전 구간이 보여요)"}` : "");
   }
   asel.addEventListener("change", () => { st.anchorSet = asel.value; st.anchorH = null; st.anchorPre = null; save(); renderAnchor(); });
   $("anchorPre").addEventListener("change", (e) => { st.anchorPre = e.target.value; save(); renderAnchor(); });
