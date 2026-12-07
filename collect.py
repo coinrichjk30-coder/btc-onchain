@@ -584,6 +584,28 @@ def fetch_options(con):
             f"25델타 스큐(30일) {'-' if sk is None else f'{sk:+.1f}'}%p, 가까운 만기 맥스페인 {near and near['maxpain']}, DVOL {n}일")
 
 
+# 옵션 '체결 기준' 과거치(2024-11-22~, tools/backfill_deribit_options.py로 한 번 만든 CSV) → DB 병합 (2026-12-07 추가)
+# 이미 있는 날짜(매일 수집한 값)는 건드리지 않음(INSERT OR IGNORE). CSV가 저장소에 있어 PC·온라인판 DB 모두 같은 과거치를 갖게 됨.
+OPT_BACKFILL = os.path.join(BASE, "backfill", "deribit_options_daily.csv")
+OPT_BACKFILL_KEYS = ["opt_pc_vol", "opt_skew25_7d", "opt_skew25_30d", "opt_atm_iv_7d", "opt_atm_iv_30d"]
+
+
+def merge_options_backfill(con):
+    if not os.path.exists(OPT_BACKFILL):
+        return 0
+    import csv
+    rows = []
+    with open(OPT_BACKFILL, encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            for k in OPT_BACKFILL_KEYS:
+                if r.get(k) not in (None, ""):
+                    rows.append((k, r["date"], float(r[k])))
+    before = con.total_changes
+    con.executemany("INSERT OR IGNORE INTO obs VALUES (?,?,?)", rows)
+    con.commit()
+    return con.total_changes - before
+
+
 # ---------------------------------------------------------------- 수집: 미국 연준 FRED (순유동성 재료)
 # 키 없이 CSV로 전체 이력을 받는다(각 1MB 안팎). 날짜는 FRED 관측일 기준.
 FRED = {
@@ -688,11 +710,11 @@ META = {
     "supply_loss_pct": ("손실 공급 비율", "%", "온체인 손익", "전체 비트코인 중 지금 가격이 마지막으로 움직였을 때 가격보다 낮은(손실 중인) 코인 비율 = 100 - 이익 공급 비율. 50% 넘으면 손실 공급이 이익 공급보다 많음(약세장 바닥권에서 나오던 신호) (bitcoin-data.com, 1주 지연)", 1),
     "dvol": ("옵션 내재 변동성 (DVOL)", "", "옵션", "Deribit 비트코인 옵션 가격에 담긴 앞으로 30일 예상 변동성(연율 %). 비트코인판 VIX. 급락·공포 때 치솟는 편 (2021-03~)", 1),
     "opt_pc_oi": ("풋/콜 비율 (미결제약정)", "배", "옵션", "Deribit 풋옵션 미결제약정 ÷ 콜옵션 미결제약정. 1보다 크면 하락 대비(풋)가 더 많음. Deribit이 현재 값만 줘서 2026-12-06부터 매일 쌓임", 3),
-    "opt_pc_vol": ("풋/콜 비율 (거래량)", "배", "옵션", "Deribit 최근 24시간 풋 거래량 ÷ 콜 거래량. 그날 심리를 더 빨리 보여줌 (2026-12-06부터 쌓임)", 3),
-    "opt_skew25_30d": ("25델타 스큐 (30일)", "%p", "옵션", "만기 30일로 맞춘 25델타 풋 변동성 - 25델타 콜 변동성. 플러스면 하락 대비(풋)가 더 비쌈 = 겁먹은 상태, 마이너스면 상승 베팅(콜)이 더 비쌈. Deribit 행사가별 변동성으로 자체 계산 (2026-12-07부터 매일 쌓임)", 2),
-    "opt_skew25_7d": ("25델타 스큐 (7일)", "%p", "옵션", "만기 7일로 맞춘 25델타 풋 - 콜 변동성. 단기 심리라 더 크게 출렁임 (2026-12-07부터 쌓임)", 2),
-    "opt_atm_iv_30d": ("ATM 내재변동성 (30일)", "%", "옵션", "만기 30일로 맞춘 등가격(ATM) 옵션 내재변동성(연율). DVOL과 비슷한 값 (2026-12-07부터 쌓임)", 1),
-    "opt_atm_iv_7d": ("ATM 내재변동성 (7일)", "%", "옵션", "만기 7일로 맞춘 ATM 내재변동성. 30일보다 높으면 단기 불안(역전) (2026-12-07부터 쌓임)", 1),
+    "opt_pc_vol": ("풋/콜 비율 (거래량)", "배", "옵션", "Deribit 최근 24시간 풋 거래량 ÷ 콜 거래량. 그날 심리를 더 빨리 보여줌 (2026-12-06부터 매일 쌓임. 그 전(2024-11-22~)은 Deribit 체결 기록의 UTC 하루 풋·콜 거래량으로 다시 계산한 '체결 기준 근사')", 3),
+    "opt_skew25_30d": ("25델타 스큐 (30일)", "%p", "옵션", "만기 30일로 맞춘 25델타 풋 변동성 - 25델타 콜 변동성. 플러스면 하락 대비(풋)가 더 비쌈 = 겁먹은 상태, 마이너스면 상승 베팅(콜)이 더 비쌈. Deribit 행사가별 변동성으로 자체 계산 (2026-12-07부터 매일 쌓임. 2026-12-07 이전(2024-11-22~)은 Deribit 체결 기록으로 다시 계산한 '체결 기준 근사'(그날 마지막 4시간 체결 IV, 선물 대신 지수가격)라 매일 값과 조금 다를 수 있음)", 2),
+    "opt_skew25_7d": ("25델타 스큐 (7일)", "%p", "옵션", "만기 7일로 맞춘 25델타 풋 - 콜 변동성. 단기 심리라 더 크게 출렁임 (2026-12-07부터 매일 쌓임. 2026-12-07 이전(2024-11-22~)은 Deribit 체결 기록으로 다시 계산한 '체결 기준 근사'(그날 마지막 4시간 체결 IV, 선물 대신 지수가격)라 매일 값과 조금 다를 수 있음)", 2),
+    "opt_atm_iv_30d": ("ATM 내재변동성 (30일)", "%", "옵션", "만기 30일로 맞춘 등가격(ATM) 옵션 내재변동성(연율). DVOL과 비슷한 값 (2026-12-07부터 매일 쌓임. 2026-12-07 이전(2024-11-22~)은 Deribit 체결 기록으로 다시 계산한 '체결 기준 근사'(그날 마지막 4시간 체결 IV, 선물 대신 지수가격)라 매일 값과 조금 다를 수 있음)", 1),
+    "opt_atm_iv_7d": ("ATM 내재변동성 (7일)", "%", "옵션", "만기 7일로 맞춘 ATM 내재변동성. 30일보다 높으면 단기 불안(역전) (2026-12-07부터 매일 쌓임. 2026-12-07 이전(2024-11-22~)은 Deribit 체결 기록으로 다시 계산한 '체결 기준 근사'(그날 마지막 4시간 체결 IV, 선물 대신 지수가격)라 매일 값과 조금 다를 수 있음)", 1),
     "opt_maxpain_near": ("맥스 페인 (가까운 만기)", "USD", "옵션", "오늘 이후 가장 가까운 만기의 맥스 페인 행사가 (2026-12-07부터 쌓임)", 0),
     "opt_maxpain_gap": ("맥스 페인 괴리 (가까운 만기)", "%", "옵션", "가까운 만기 맥스 페인 ÷ 현재 가격 - 1. 플러스면 맥스 페인이 현재가보다 위 (2026-12-07부터 쌓임)", 1),
     "opt_pc_near": ("풋/콜 비율 (가까운 만기 OI)", "배", "옵션", "가장 가까운 만기의 풋 미결제약정 ÷ 콜 미결제약정 (2026-12-07부터 쌓임)", 3),
@@ -1211,6 +1233,9 @@ def export_stocks(con):
 # ---------------------------------------------------------------- main
 def main():
     con = db()
+    n = merge_options_backfill(con)
+    if n:
+        print(f"[OK]   옵션 과거치(체결 기준) 병합: {n}개 값")
     if "--export" not in sys.argv:
         for name, fn in [("Coin Metrics", fetch_coinmetrics), ("이더리움", fetch_eth), ("테더 도미넌스", fetch_usdt_dom), ("공포탐욕", fetch_fng),
                          ("선물(바이낸스→OKX)", fetch_derivs), ("bitcoin-data.com", fetch_bgd), ("blockchain.com", fetch_blockchain), ("옵션(Deribit)", fetch_options),
