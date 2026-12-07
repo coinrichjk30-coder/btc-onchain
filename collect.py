@@ -90,6 +90,7 @@ CM_METRICS = {
     "FlowOutExNtv": "exch_out",
     "SplyExNtv": "exch_supply",
     "IssTotUSD": "issuance_usd",
+    "FeeTotNtv": "fee_btc",   # 하루 수수료 합계(BTC) — 2026-12-07 추가 (종합 리스크의 '수수료'·서모캡 재료. FeeTotUSD는 유료라 BTC × 가격으로 계산)
 }
 
 
@@ -371,8 +372,44 @@ def backfill_bgd_csv(con):
     return msgs
 
 
+# HODL 웨이브(보유 기간별 공급량, 2011~ 전체 이력)를 /csv로 3일마다 한 번 다시 받음 → RHODL 근사 재료 (2026-12-07 추가)
+# rhodl-ratio 엔드포인트는 무료가 최근 4년치뿐이고 /csv가 없어서, 보유 기간별 공급으로 직접 근사한다.
+HW_EVERY_DAYS = 3
+
+
+def fetch_hodl_waves(con):
+    got = get_state(con, "bgd_hodl_waves")
+    if got and (today_utc() - datetime.strptime(got, "%Y-%m-%d").date()).days < HW_EVERY_DAYS:
+        return None
+    req = urllib.request.Request("https://bitcoin-data.com/v1/hodl-waves-supply/csv", headers={"User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            lines = r.read().decode("utf-8").strip().splitlines()
+    except urllib.error.HTTPError as e:
+        return f"HODL 웨이브: HTTP {e.code} → 다음 실행 때 다시"
+    head = [h.strip().strip('"') for h in lines[0].split(",")]
+    ix = {h: i for i, h in enumerate(head)}
+    w1, w12 = [], []
+    for line in lines[1:]:
+        p = line.split(",")
+        try:
+            d = p[0].strip().strip('"')[:10]
+            w1.append((d, float(p[ix["age_0d_1d"]]) + float(p[ix["age_1d_1w"]])))   # 1주 미만 보유 공급
+            w12.append((d, float(p[ix["age_1y_2y"]])))                               # 1~2년 보유 공급
+        except (ValueError, IndexError, KeyError):
+            pass
+    n = put(con, "hw_1w", w1)
+    put(con, "hw_1y2y", w12)
+    set_state(con, "bgd_hodl_waves", ds(today_utc()))
+    con.commit()
+    return f"HODL 웨이브 {n}일"
+
+
 def fetch_bgd(con):
     msgs = backfill_bgd_csv(con)
+    hw = fetch_hodl_waves(con)
+    if hw:
+        msgs.append(hw)
     today = ds(today_utc())
     # 시간당 10회 한도라 다 못 받는 날이 있음 → 가장 오래전에 받은 지표부터 (돌아가며 갱신)
     for metric, ep in sorted(BGD.items(), key=lambda kv: get_state(con, f"bgd_fetched:{kv[0]}") or ""):
@@ -430,6 +467,46 @@ OPTIONS_PATH = os.path.join(DATA_DIR, "options.js")
 MON = {m: i + 1 for i, m in enumerate(["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"])}
 
 
+def _ncdf(x):
+    return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+
+def _smile(ivs, F, T):
+    """한 만기의 행사가별 내재변동성 → ATM 변동성, 25델타 콜·풋 변동성, 25델타 스큐(풋 - 콜, %p).
+    델타는 Black-76(금리 0, 선물가격 F)으로 직접 계산. 외가격 옵션(콜은 K>F, 풋은 K<F)만 사용."""
+    res = {"atm_iv": None, "call25": None, "put25": None, "rr25": None}
+    if not F or T <= 1 / 365 / 2 or not ivs:
+        return res
+    calls, puts = [], []
+    for K, t, s in ivs:
+        if s <= 0:
+            continue
+        d1 = (math.log(F / K) + 0.5 * s * s * T) / (s * math.sqrt(T))
+        if t == "C" and K >= F:
+            calls.append((_ncdf(d1), s, K))
+        elif t == "P" and K <= F:
+            puts.append((_ncdf(d1) - 1, s, K))
+
+    def interp(pts, target):   # 델타 기준 선형 보간
+        pts = sorted(pts)
+        for (x0, y0, _), (x1, y1, _) in zip(pts, pts[1:]):
+            if x0 <= target <= x1 and x1 > x0:
+                return y0 + (y1 - y0) * (target - x0) / (x1 - x0)
+        return None
+
+    c25, p25 = interp(calls, 0.25), interp(puts, -0.25)
+    # ATM: 선물가격 바로 위 콜·바로 아래 풋의 변동성을 행사가로 보간
+    up = min(calls, key=lambda z: z[2], default=None)
+    dn = max(puts, key=lambda z: z[2], default=None)
+    if up and dn and up[2] > dn[2]:
+        atm = dn[1] + (up[1] - dn[1]) * (F - dn[2]) / (up[2] - dn[2])
+    else:
+        atm = (up or dn)[1] if (up or dn) else None
+    pct = lambda v: None if v is None else round(v * 100, 2)
+    res.update(atm_iv=pct(atm), call25=pct(c25), put25=pct(p25), rr25=pct(p25 - c25) if c25 is not None and p25 is not None else None)
+    return res
+
+
 def fetch_options(con):
     data, _ = http_json("https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=BTC&kind=option", timeout=90)
     rows, under = data["result"], None
@@ -441,7 +518,11 @@ def fetch_options(con):
         except (ValueError, KeyError):
             continue
         under = under or r.get("underlying_price")
-        x = exp.setdefault(ds(d), {"call": 0.0, "put": 0.0, "cv": 0.0, "pv": 0.0, "k": {}})
+        x = exp.setdefault(ds(d), {"call": 0.0, "put": 0.0, "cv": 0.0, "pv": 0.0, "k": {}, "iv": [], "fwd": None})
+        if r.get("underlying_price"):
+            x["fwd"] = r["underlying_price"]   # 그 만기의 선물 가격(=선도가격)
+        if r.get("mark_iv"):
+            x["iv"].append((float(k), t, r["mark_iv"] / 100))
         oi, vol = r.get("open_interest") or 0, r.get("volume") or 0
         kk = x["k"].setdefault(float(k), [0.0, 0.0])
         if t == "C":
@@ -456,13 +537,32 @@ def fetch_options(con):
     if cv: put(con, "opt_pc_vol", [(today, pv / cv)])
     # 만기별 스냅샷 + 맥스 페인(그 가격에서 끝나면 옵션 매수자가 받는 돈이 가장 적은 행사가)
     out = []
+    now = datetime.now(timezone.utc)
     for e in sorted(exp):
         x = exp[e]
         ks = sorted(x["k"])
         mp = min(ks, key=lambda S: sum(c * max(0, S - K) + q * max(0, K - S) for K, (c, q) in x["k"].items())) if ks and x["call"] + x["put"] > 0 else None
+        T = (datetime.strptime(e, "%Y-%m-%d").replace(hour=8, tzinfo=timezone.utc) - now).total_seconds() / (365 * 86400)
+        sm = _smile(x["iv"], x["fwd"], T)
         out.append({"exp": e, "call": round(x["call"], 1), "put": round(x["put"], 1), "cvol": round(x["cv"], 1), "pvol": round(x["pv"], 1),
-                    "maxpain": mp, "strikes": [[K, round(x["k"][K][0], 1), round(x["k"][K][1], 1)] for K in ks]})
-    snap = {"time": datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M (KST)"), "underlying": under, "expiries": out}
+                    "maxpain": mp, "dte": round(T * 365, 2), "fwd": x["fwd"], **sm,
+                    "strikes": [[K, round(x["k"][K][0], 1), round(x["k"][K][1], 1)] for K in ks]})
+    # 만기를 일정하게 맞춘 값(7일·30일): 앞뒤 만기 사이를 남은 일수로 선형 보간
+    def cm(field, days):
+        pts = [(o["dte"], o[field]) for o in out if o.get(field) is not None and o["dte"] > 0.5]
+        for (d0, v0), (d1, v1) in zip(pts, pts[1:]):
+            if d0 <= days <= d1:
+                return v0 + (v1 - v0) * (days - d0) / (d1 - d0)
+        return None
+    cmv = {f"{f}_{d}d": cm(f, d) for f in ("atm_iv", "rr25", "put25", "call25") for d in (7, 30)}
+    near = next((o for o in out if o["dte"] > 0.5 and o["call"] + o["put"] > 0), None)   # 오늘 끝나는 만기는 건너뜀
+    for key, v in [("opt_skew25_7d", cmv["rr25_7d"]), ("opt_skew25_30d", cmv["rr25_30d"]), ("opt_atm_iv_7d", cmv["atm_iv_7d"]), ("opt_atm_iv_30d", cmv["atm_iv_30d"]),
+                   ("opt_maxpain_near", near and near["maxpain"]), ("opt_maxpain_gap", near and near["maxpain"] and under and (near["maxpain"] / under - 1) * 100),
+                   ("opt_pc_near", near and near["call"] and near["put"] / near["call"]), ("opt_oi_usd", under and (co + po) * under)]:
+        if v is not None:
+            put(con, key, [(today, v)])
+    snap = {"time": datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M (KST)"), "underlying": under, "expiries": out,
+            "cm": {k: (round(v, 2) if v is not None else None) for k, v in cmv.items()}, "near": near and near["exp"]}
     with open(OPTIONS_PATH, "w", encoding="utf-8") as f:
         f.write("window.OPTIONS_DATA = "); json.dump(snap, f, ensure_ascii=False, separators=(",", ":")); f.write(";\n")
     # DVOL 일별: 1000개씩 과거로 넘겨 받음
@@ -479,7 +579,9 @@ def fetch_options(con):
         end = cont
         time.sleep(0.3)
     n = put(con, "dvol", got)
-    return f"만기 {len(out)}개, 콜 OI {co:,.0f} BTC, 풋 OI {po:,.0f} BTC (풋/콜 {po / co:.2f}), DVOL {n}일"
+    sk = cmv["rr25_30d"]
+    return (f"만기 {len(out)}개, 콜 OI {co:,.0f} BTC, 풋 OI {po:,.0f} BTC (풋/콜 {po / co:.2f}), "
+            f"25델타 스큐(30일) {'-' if sk is None else f'{sk:+.1f}'}%p, 가까운 만기 맥스페인 {near and near['maxpain']}, DVOL {n}일")
 
 
 # ---------------------------------------------------------------- 수집: 미국 연준 FRED (순유동성 재료)
@@ -587,9 +689,23 @@ META = {
     "dvol": ("옵션 내재 변동성 (DVOL)", "", "옵션", "Deribit 비트코인 옵션 가격에 담긴 앞으로 30일 예상 변동성(연율 %). 비트코인판 VIX. 급락·공포 때 치솟는 편 (2021-03~)", 1),
     "opt_pc_oi": ("풋/콜 비율 (미결제약정)", "배", "옵션", "Deribit 풋옵션 미결제약정 ÷ 콜옵션 미결제약정. 1보다 크면 하락 대비(풋)가 더 많음. Deribit이 현재 값만 줘서 2026-12-06부터 매일 쌓임", 3),
     "opt_pc_vol": ("풋/콜 비율 (거래량)", "배", "옵션", "Deribit 최근 24시간 풋 거래량 ÷ 콜 거래량. 그날 심리를 더 빨리 보여줌 (2026-12-06부터 쌓임)", 3),
+    "opt_skew25_30d": ("25델타 스큐 (30일)", "%p", "옵션", "만기 30일로 맞춘 25델타 풋 변동성 - 25델타 콜 변동성. 플러스면 하락 대비(풋)가 더 비쌈 = 겁먹은 상태, 마이너스면 상승 베팅(콜)이 더 비쌈. Deribit 행사가별 변동성으로 자체 계산 (2026-12-07부터 매일 쌓임)", 2),
+    "opt_skew25_7d": ("25델타 스큐 (7일)", "%p", "옵션", "만기 7일로 맞춘 25델타 풋 - 콜 변동성. 단기 심리라 더 크게 출렁임 (2026-12-07부터 쌓임)", 2),
+    "opt_atm_iv_30d": ("ATM 내재변동성 (30일)", "%", "옵션", "만기 30일로 맞춘 등가격(ATM) 옵션 내재변동성(연율). DVOL과 비슷한 값 (2026-12-07부터 쌓임)", 1),
+    "opt_atm_iv_7d": ("ATM 내재변동성 (7일)", "%", "옵션", "만기 7일로 맞춘 ATM 내재변동성. 30일보다 높으면 단기 불안(역전) (2026-12-07부터 쌓임)", 1),
+    "opt_maxpain_near": ("맥스 페인 (가까운 만기)", "USD", "옵션", "오늘 이후 가장 가까운 만기의 맥스 페인 행사가 (2026-12-07부터 쌓임)", 0),
+    "opt_maxpain_gap": ("맥스 페인 괴리 (가까운 만기)", "%", "옵션", "가까운 만기 맥스 페인 ÷ 현재 가격 - 1. 플러스면 맥스 페인이 현재가보다 위 (2026-12-07부터 쌓임)", 1),
+    "opt_pc_near": ("풋/콜 비율 (가까운 만기 OI)", "배", "옵션", "가장 가까운 만기의 풋 미결제약정 ÷ 콜 미결제약정 (2026-12-07부터 쌓임)", 3),
+    "opt_oi_usd": ("옵션 미결제약정 (USD)", "USD", "옵션", "Deribit 비트코인 옵션 콜+풋 미결제약정 × 현재 가격 (2026-12-07부터 쌓임)", 0),
     "opt_call_oi": ("콜옵션 미결제약정", "BTC", "옵션", "Deribit 비트코인 콜옵션 미결제약정 합계 (2026-12-06부터 쌓임)", 0),
     "opt_put_oi": ("풋옵션 미결제약정", "BTC", "옵션", "Deribit 비트코인 풋옵션 미결제약정 합계 (2026-12-06부터 쌓임)", 0),
     "onchain_risk": ("온체인 리스크 지수 (자체)", "", "온체인 밸류에이션", "자체 계산 지표. MVRV Z-Score·메이어 배수·퓨엘 배수·이익 공급 비율이 각각 과거(그날까지의 데이터만 사용) 중 몇 % 위치인지 평균해 0~100으로 표시. 높을수록 과열(고점 위험), 낮을수록 바닥권. 유료 지표(BGeometrics 등)와는 다른 근사치", 0),
+    "risk_composite": ("종합 온체인 리스크 (자체, 0~1)", "", "온체인 밸류에이션", "자체 계산. 퓨엘 배수·MVRV·MVRV Z·수수료·터미널 가격·MCTC·mCTC(대체)·RHODL(근사)·이익/손실 공급 9개를 각각 최근 4년 안에서 몇 % 위치인지(그날까지의 값만 사용) 0~1로 바꿔 평균. 1에 가까울수록 과열(고점 위험), 0에 가까울수록 바닥권. 원본 그림과 숫자가 같지 않은 내 버전", 3),
+    "terminal_price": ("터미널 가격", "USD", "온체인 밸류에이션", "21 × Σ(코인 데이 소멸 × 그날 가격) ÷ (유통량 × 제네시스 이후 일수). 과거 사이클 고점 근처 기준선으로 쓰는 지표. 자체 계산(bitcoin-data.com CDD + Coin Metrics 가격)이라 다른 사이트 값과 다를 수 있음", 0),
+    "thermocap": ("서모캡", "USD", "채굴자", "채굴자가 지금까지 받은 돈(블록 보상 + 수수료, USD) 누적. Coin Metrics IssTotUSD + FeeTotNtv × 가격으로 자체 계산", 0),
+    "mctc": ("MCTC (시총 ÷ 서모캡)", "배", "온체인 밸류에이션", "시가총액 ÷ 서모캡. 높을수록 채굴에 들어간 돈 대비 시장이 비싸게 평가됨 (자체 계산)", 2),
+    "rctc": ("실현시총 ÷ 서모캡 (mCTC 대체)", "배", "온체인 밸류에이션", "실현시총 ÷ 서모캡. 원래 mCTC(채굴자 보유 시총 ÷ 서모캡)는 채굴자 보유량이 유료 데이터라 이것으로 대체 (자체 계산)", 2),
+    "rhodl_approx": ("RHODL 비율 (근사)", "", "온체인 밸류에이션", "(1주 미만 보유 공급 × 최근 7일 평균가) ÷ (1~2년 보유 공급 × 1~2년 전 평균가) × 제네시스 이후 일수. 원래는 구간별 실현가치를 쓰지만 무료가 없어 평균 가격으로 근사 (bitcoin-data.com HODL 웨이브, 2011~)", 0),
     "whale_addr": ("고래 주소 수 (1,000 BTC 이상)", "개", "고래", "1,000 BTC 이상 들고 있는 주소 수 (1천~1만 + 1만 이상). 거래소 지갑도 섞여 있음 (bitcoin-data.com, 2022-12~부터 쌓임)", 0),
     "whale_chg_30d": ("고래 주소 30일 변화", "%", "고래", "30일 전 대비 1,000 BTC 이상 주소 수 변화율. 플러스면 고래가 늘어나는 중(매집), 마이너스면 줄어드는 중(분산)", 2),
     "whale_score": ("고래 활동 점수 (자체)", "", "고래", "지금 고래 움직임이 과거에 비해 얼마나 이례적인지 0~1. 아래 4개 구성 점수의 평균(있는 것만). 0.7 이상이면 '매우 높음'. 방향(매수/매도)이 아니라 움직임의 크기를 봄. 그날까지의 데이터만 사용", 3),
@@ -663,7 +779,9 @@ def export(con):
 
     S = {m: col(m) for m in ["price", "mvrv", "fng", "funding", "oi_usd", "ls_global", "ls_top", "active_addr",
                               "tx_count", "hashrate", "exch_supply", "sopr", "sth_mvrv", "lth_mvrv", "etf_flow",
-                              "supply_loss", "dvol", "opt_pc_oi", "opt_pc_vol", "opt_call_oi", "opt_put_oi"]}
+                              "supply_loss", "dvol", "opt_pc_oi", "opt_pc_vol", "opt_call_oi", "opt_put_oi",
+                              "opt_skew25_30d", "opt_skew25_7d", "opt_atm_iv_30d", "opt_atm_iv_7d", "opt_maxpain_near", "opt_maxpain_gap",
+                              "opt_pc_near", "opt_oi_usd"]}
     S["supply_loss_pct"] = [100 - v if v is not None else None for v in col("supply_profit_pct")]
     price, mcap, mvrv, supply = S["price"], col("mcap"), S["mvrv"], col("supply")
 
@@ -800,6 +918,87 @@ def export(con):
         ori.append(sum(got) / len(got) * 100 if len(got) >= 3 else None)
     S["onchain_risk"] = ori
 
+    # ── 종합 온체인 리스크(자체, 0~1) — 2026-12-07 추가 ('On-Chain Metrics Historical Risk' 방식의 내 버전)
+    # 지표 9개를 각각 '최근 4년(1,460일) 안에서 몇 % 위치인지'(그날까지의 값만 사용)로 0~1 위험도로 바꾸고 평균.
+    # 4년 창을 쓰는 이유: 서모캡·RHODL처럼 시간이 갈수록 수준이 변하는 지표도 한 사이클 안에서 비교되게.
+    from collections import deque
+
+    def roll_pct(arr, win=1460, min_n=365):
+        seen, q, out = [], deque(), []
+        for v in arr:
+            if v is None:
+                out.append(None)
+                continue
+            q.append(v)
+            bisect.insort(seen, v)
+            if len(q) > win:
+                seen.pop(bisect.bisect_left(seen, q.popleft()))
+            out.append(bisect.bisect_left(seen, v) / (len(seen) - 1) if len(seen) >= min_n else None)
+        return out
+
+    def ffill_n(arr, n=10):   # 1주 지연 지표가 마지막 며칠 비어도 종합 값이 끊기지 않게, 최대 n일만 직전 값으로 채움
+        out, last, age = [], None, 0
+        for v in arr:
+            if v is not None:
+                last, age = v, 0
+            else:
+                age += 1
+            out.append(last if age <= n else None)
+        return out
+
+    fee_usd = [f * p if f is not None and p else None for f, p in zip(col("fee_btc"), price)]
+    f7, f365 = sma(fee_usd, 7), sma(fee_usd, 365)
+    # 터미널 가격 = 21 × Σ(CDD × 그날 가격) ÷ (유통량 × 제네시스 이후 일수)  (이전가격 Transferred Price × 2,100만/100만)
+    genesis = datetime(2009, 1, 3).date()
+    cdd_raw, cum, tp = raw.get("cdd", {}), 0.0, []
+    for x, p, s_ in zip(dates, price, ffill_n(supply, 5)):
+        cum += (cdd_raw.get(x) or 0) * (p or 0)
+        age = (datetime.strptime(x, "%Y-%m-%d").date() - genesis).days
+        tp.append(21 * cum / (s_ * age) if s_ and cum > 0 else None)
+    S["terminal_price"] = tp
+    # 서모캡 = 채굴자가 지금까지 받은 돈 누적(블록 보상 + 수수료, USD)
+    th, thc = 0.0, []
+    for a, f in zip(iss, fee_usd):
+        th += (a or 0) + (f or 0)
+        thc.append(th if th > 0 else None)
+    S["thermocap"] = thc
+    S["mctc"] = [m / t if m and t else None for m, t in zip(mcap, thc)]
+    S["rctc"] = [r / t if r and t else None for r, t in zip(rc, thc)]
+    # RHODL 근사 = (1주 미만 공급 × 최근 7일 평균가) ÷ (1~2년 공급 × 1~2년 전 평균가) × 제네시스 이후 일수
+    # 원래 RHODL은 구간별 '실현가치'를 쓰지만 무료로 없어서, 구간의 매수가를 그 기간 평균 가격으로 근사.
+    hw1, hw12 = ffill_n(col("hw_1w"), 7), ffill_n(col("hw_1y2y"), 7)
+    p7, p365 = sma(price, 7), sma(price, 365)
+    rh = []
+    for i, x in enumerate(dates):
+        po = p365[i - 365] if i >= 365 else None
+        if hw1[i] and hw12[i] and p7[i] and po:
+            rh.append(hw1[i] * p7[i] / (hw12[i] * po) * (datetime.strptime(x, "%Y-%m-%d").date() - genesis).days)
+        else:
+            rh.append(None)
+    S["rhodl_approx"] = rh
+    RISK = [   # (key, 이름, 원값 배열, 원값 설명)
+        ("puell", "퓨엘 배수", S["puell"], "일 채굴수익 ÷ 365일 평균"),
+        ("mvrv", "MVRV", mvrv, "시총 ÷ 실현시총"),
+        ("mvrv_z", "MVRV Z-Score", S["mvrv_z"], "(시총-실현시총) ÷ 시총 표준편차"),
+        ("fee_mult", "수수료", [a / b if a and b else None for a, b in zip(f7, f365)], "수수료(USD) 7일 평균 ÷ 1년 평균"),
+        ("tp_ratio", "터미널 가격", [p / t if p and t else None for p, t in zip(price, tp)], "가격 ÷ 터미널 가격"),
+        ("mctc", "MCTC", S["mctc"], "시총 ÷ 서모캡"),
+        ("rctc", "mCTC (대체: 실현시총 ÷ 서모캡)", S["rctc"], "실현시총 ÷ 서모캡 (채굴자 보유 시총은 무료 데이터가 없어 대체)"),
+        ("rhodl_approx", "RHODL (근사)", rh, "1주 미만 보유 가치 ÷ 1~2년 보유 가치 × 시장 나이"),
+        ("spl", "이익/손실 공급", col("supply_profit_pct"), "이익 중인 공급 비율(%)"),
+    ]
+    risk_scores = {}
+    for k, _, arr, _ in RISK:
+        risk_scores[k] = roll_pct(ffill_n(arr, 10))
+    cr = []
+    for vals in zip(*risk_scores.values()):
+        got = [v for v in vals if v is not None]
+        cr.append(sum(got) / len(got) if len(got) >= 5 else None)
+    S["risk_composite"] = cr
+    # 원값: 이미 series에 있는 지표는 그 키 이름만, 없는 것(수수료 배수·가격÷터미널·이익 공급 %)만 배열로 (data.js 크기 줄이기)
+    risk_inputs = [[k, nm, desc, [None if v is None else round(v, 3) for v in risk_scores[k]],
+                    k if k in META else [None if v is None else float(f"{v:.4g}") for v in ffill_n(arr, 10)]] for k, nm, arr, desc in RISK]
+
     # 연준 기준금리: 범위 상단(2008-12-16~), 그 전은 단일 목표금리
     tu, told = ffill("fed_tar_u"), ffill("fed_tar_old")
     S["fed_rate"] = [u if u is not None else o for u, o in zip(tu, told)]
@@ -889,6 +1088,7 @@ def export(con):
         "series": series,
         # 실제 마지막 관측일 (주식은 ffill로 끝까지 채워져 있어서, 수익률 계산은 이 날까지만)
         "whale_inputs": whale_inputs,   # 고래 활동 점수 입력별 점수(카드 표용)
+        "risk_inputs": risk_inputs,     # 종합 온체인 리스크 구성 지표: [key, 이름, 설명, 0~1 점수 배열, 원값 배열]
         "lastobs": {k: max(raw[k]) for k in ("price", "spx", "ixic", "soxx") if raw.get(k)},
     }
     with open(JS_PATH, "w", encoding="utf-8") as f:

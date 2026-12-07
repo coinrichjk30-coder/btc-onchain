@@ -280,6 +280,29 @@ details summary { cursor: pointer; color: var(--ink-2); }
     <p class="note" id="bearNote"></p>
   </section>
 
+  <section class="card" style="position:relative" id="riskCard">
+    <h2>종합 온체인 리스크 <span class="sub">(자체 계산, 0~1)</span></h2>
+    <p class="sub">온체인 지표 9개를 각각 0~1 위험도로 바꿔 평균 낸 값을 비트코인 가격 위에 겹쳤어요. 1에 가까울수록 과열(고점 위험), 0에 가까울수록 바닥권. 그날까지의 데이터만 써서 계산했어요.</p>
+    <div class="bondsum" id="rSum"></div>
+    <div class="charthead">
+      <span class="row" style="gap:8px">
+        <select id="rKey" aria-label="차트에 그릴 리스크"></select>
+        <span class="row" id="rRange"></span>
+        <select id="rMa" aria-label="이동평균"><option value="0">이동평균 없음</option><option value="7">7일 평균</option><option value="30">30일 평균</option></select>
+        <label class="inl" style="cursor:pointer"><input type="checkbox" id="rColor"> 가격선을 리스크 색으로</label>
+      </span>
+      <span class="row" style="gap:12px">
+        <span class="legend"><i style="background:var(--price);border-color:var(--price);height:3px"></i>가격 (왼쪽, 로그)</span>
+        <span class="legend"><i style="background:var(--up);border-color:var(--up);height:3px"></i><span id="rKeyName">리스크</span> (오른쪽)</span>
+      </span>
+    </div>
+    <div class="chartwrap"><svg id="r1" tabindex="0" role="img" aria-label="비트코인 가격과 종합 온체인 리스크"></svg></div>
+    <div class="tip" id="rTip"></div>
+    <p class="sub" style="color:var(--muted);margin:4px 0 10px">차트를 클릭하면 그날 값으로 아래 표가 바뀌어요 · 좌우로 드래그하면 그 구간 확대 · 더블클릭하면 원래대로</p>
+    <div class="tablewrap"><table id="rTbl"></table></div>
+    <p class="note" id="rNote"></p>
+  </section>
+
   <section class="card" style="position:relative" id="whaleCard">
     <h2>고래 활동 점수 <span class="sub">(자체 계산)</span></h2>
     <p class="sub">지금 고래 움직임이 과거에 비해 얼마나 이례적인지 0~1로 표시합니다. 방향(매수·매도)이 아니라 움직임의 크기를 봐요. 그날까지의 데이터만 써서 계산했어요.</p>
@@ -335,9 +358,21 @@ details summary { cursor: pointer; color: var(--ink-2); }
       </span>
     </div>
     <div class="chartwrap"><svg id="o2" role="img" aria-label="선택한 만기의 행사가별 콜·풋 미결제약정"></svg></div>
+    <div class="charthead" style="margin-top:16px">
+      <span class="t">만기별 내재변동성 · 25델타 스큐</span>
+      <span class="row" style="gap:12px">
+        <span class="legend"><i style="background:var(--price);border-color:var(--price);height:3px"></i>ATM 변동성</span>
+        <span class="legend"><i style="background:var(--up);border-color:var(--up);height:3px"></i>25델타 풋</span>
+        <span class="legend"><i style="background:var(--hit-strong);border-color:var(--hit-strong);height:3px"></i>25델타 콜</span>
+        <span class="legend"><i style="background:var(--metric);border-color:var(--metric);height:8px;opacity:.5"></i>스큐 (풋 − 콜, 오른쪽)</span>
+      </span>
+    </div>
+    <div class="chartwrap"><svg id="o3" role="img" aria-label="만기별 ATM·25델타 내재변동성과 스큐"></svg></div>
     <div class="tip" id="optTip"></div>
     <p class="note">맥스 페인: 그 가격에서 만기가 끝나면 옵션을 산 사람들이 받는 돈이 가장 적어지는 행사가. 만기가 가까울수록 가격이 그쪽으로 끌린다는 말이 있지만 늘 맞지는 않아요.
-      풋/콜 비율이 1보다 크면 하락 대비(풋)가 더 많이 쌓인 것. DVOL·풋/콜 비율의 과거 추이는 위 차트의 지표 목록 "옵션" 그룹에서 볼 수 있어요(풋/콜은 2026-12-06부터 매일 쌓임).
+      풋/콜 비율이 1보다 크면 하락 대비(풋)가 더 많이 쌓인 것.
+      25델타 스큐: 비슷하게 외가격인(델타 0.25) 풋과 콜의 내재변동성 차이(풋 − 콜). 플러스면 하락 보험(풋)이 더 비싸다 = 시장이 겁먹은 상태, 마이너스면 상승 베팅(콜)이 더 비싸다 = 낙관. 7일·30일 값은 앞뒤 만기 사이를 남은 일수로 보간했고, 델타는 Deribit 행사가별 변동성으로 직접 계산(Black-76, 금리 0)했어요.
+      DVOL·풋/콜 비율·스큐·ATM 변동성·맥스 페인의 과거 추이는 위 차트의 지표 목록 "옵션" 그룹에서 볼 수 있어요(풋/콜은 2026-12-06부터 매일 쌓임).
       옵션 분포는 <code>update.bat</code>을 실행한 그 순간의 값이에요.</p>
   </section>
 
@@ -350,8 +385,8 @@ details summary { cursor: pointer; color: var(--ink-2); }
     <details>
       <summary>지표 설명 · 데이터 출처</summary>
       <div id="glossary" style="margin-top:10px"></div>
-      <p class="note">출처: Coin Metrics 커뮤니티 API(가격·MVRV·주소·해시레이트·거래소 흐름), alternative.me(공포탐욕), 바이낸스 선물 API(펀딩비·OI·롱숏), bitcoin-data.com(SOPR·STH/LTH MVRV·ETF, 무료는 1주 지연), 미국 연준 FRED(순유동성·기준금리·국채/회사채 금리·신용 스프레드·HQM 회사채 금리곡선·기업이익·기업 부채/시가총액), 야후 파이낸스(TLT·QLTA 채권 ETF·S&P 500), blockchain.com(온체인 거래액·트랜잭션 수, 고래 활동 점수용), Deribit(옵션 미결제약정·DVOL).
-      MVRV-Z·NUPL·실현가격·퓨엘·메이어·해시리본은 위 데이터로 직접 계산. 업데이트: <code>update.bat</code> 실행.</p>
+      <p class="note">출처: Coin Metrics 커뮤니티 API(가격·MVRV·주소·해시레이트·거래소 흐름), alternative.me(공포탐욕), 바이낸스 선물 API(펀딩비·OI·롱숏), bitcoin-data.com(SOPR·STH/LTH MVRV·ETF, 무료는 1주 지연), 미국 연준 FRED(순유동성·기준금리·국채/회사채 금리·신용 스프레드·HQM 회사채 금리곡선·기업이익·기업 부채/시가총액), 야후 파이낸스(TLT·QLTA 채권 ETF·S&P 500), blockchain.com(온체인 거래액·트랜잭션 수, 고래 활동 점수용), Deribit(옵션 미결제약정·DVOL·행사가별 내재변동성).
+      MVRV-Z·NUPL·실현가격·퓨엘·메이어·해시리본·터미널 가격·서모캡·MCTC·RHODL(근사)·종합 온체인 리스크·25델타 스큐는 위 데이터로 직접 계산. 업데이트: <code>update.bat</code> 실행.</p>
     </details>
   </section>
 </div>
@@ -369,8 +404,8 @@ details summary { cursor: pointer; color: var(--ink-2); }
   const M = {}; Object.keys(D.meta).forEach((k) => { if (S[k] && S[k].some((v) => v != null)) M[k] = D.meta[k]; });
   const P = S.price;
   const HORIZONS = [7, 30, 90, 180, 365];
-  const LOG_KEYS = new Set(["price", "spx", "ixic", "soxx", "realized_price", "hashrate", "oi_usd", "active_addr", "tx_count"]);
-  const TILE_KEYS = ["price", "mvrv", "mvrv_z", "nupl", "mayer", "puell", "fng", "funding_7d", "sth_mvrv", "sopr", "supply_loss_pct", "exch_netflow_7d", "drawdown", "hash_ribbon", "ls_global", "fed_rate", "net_liq", "liq_risk", "us10y", "corr_btc_tlt_3m"];
+  const LOG_KEYS = new Set(["price", "spx", "ixic", "soxx", "realized_price", "hashrate", "oi_usd", "active_addr", "tx_count", "terminal_price", "thermocap", "opt_oi_usd"]);
+  const TILE_KEYS = ["price", "risk_composite", "mvrv", "mvrv_z", "nupl", "mayer", "puell", "fng", "funding_7d", "sth_mvrv", "sopr", "supply_loss_pct", "exch_netflow_7d", "drawdown", "hash_ribbon", "ls_global", "fed_rate", "net_liq", "liq_risk", "us10y", "corr_btc_tlt_3m"];
   const $ = (id) => document.getElementById(id);
   const el = (tag, attrs, text) => { const e = document.createElement(tag); if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
 
@@ -1633,6 +1668,129 @@ details summary { cursor: pointer; color: var(--ink-2); }
     renderBear();
   })();
 
+  // ---------- 종합 온체인 리스크 (2026-12-07, collect.py export의 risk_composite·risk_inputs)
+  (function () {
+    const RC = S.risk_composite, RI = D.risk_inputs || [];
+    if (!RC) { $("riskCard").style.display = "none"; return; }
+    const KEYS = [["risk_composite", "종합 리스크"]].concat(RI.map((r) => ["ri:" + r[0], r[1]]));
+    const arrOf = (k) => k === "risk_composite" ? RC : (RI.find((r) => "ri:" + r[0] === k) || [])[3] || [];
+    const r0 = firstIdx("risk_composite"), r1 = lastIdx("risk_composite");
+    const LV = [[0.2, "매우 낮음 (바닥권)"], [0.4, "낮음"], [0.6, "중간"], [0.8, "높음"], [Infinity, "매우 높음 (과열)"]];
+    const level = (v) => v == null ? "데이터 없음" : LV.find((l) => v < l[0])[1];
+    const rcol = (v) => `hsl(${Math.round(230 * (1 - Math.max(0, Math.min(1, v))))},75%,48%)`;
+    let st = {}; try { st = JSON.parse(localStorage.getItem("btc-risk-v1") || "{}"); } catch (e) {}
+    let key = KEYS.some((k) => k[0] === st.key) ? st.key : "risk_composite", range = st.range || "all", ma = st.ma || "0", colorP = st.color !== false, zoom = st.zoom || null;
+    let sel = r1;
+    const saveR = () => { try { localStorage.setItem("btc-risk-v1", JSON.stringify({ key, range, ma, color: colorP, zoom })); } catch (e) {} };
+    const NS = "http://www.w3.org/2000/svg";
+    const sv = (tag, a, parent) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e; };
+    const di = (d) => { let lo = 0, hi = N - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (dates[m] < d) lo = m + 1; else hi = m; } return lo; };
+    const extIdx = (a, b, fn) => { let best = null; for (let i = di(a); i <= Math.min(di(b), N - 1); i++) if (P[i] != null && (best == null || fn(P[i], P[best]))) best = i; return best; };
+    // 과거 사이클 고점·바닥(가격 기준)에서의 종합 리스크
+    const PEAKS = [["2013-01-01", "2014-06-30"], ["2017-06-01", "2018-06-30"], ["2021-01-01", "2022-01-31"], ["2024-06-01", "2026-06-30"]].map(([a, b]) => extIdx(a, b, (x, y) => x > y)).filter((i) => i != null && RC[i] != null);
+    const BOTS = [["2014-06-01", "2016-01-31"], ["2018-06-01", "2019-06-30"], ["2022-01-01", "2023-06-30"]].map(([a, b]) => extIdx(a, b, (x, y) => x < y)).filter((i) => i != null && RC[i] != null);
+    const avg = (ix) => ix.length ? ix.reduce((s, i) => s + RC[i], 0) / ix.length : null;
+
+    function renderSum() {
+      const box = $("rSum"); box.textContent = "";
+      const add = (l, v, p, color) => { const d = el("div"); d.appendChild(el("div", { class: "l" }, l)); const vv = el("div", { class: "v" }, v); if (color) vv.style.color = color; d.appendChild(vv); d.appendChild(el("div", { class: "p" }, p)); box.appendChild(d); };
+      const v = RC[sel], m30 = sel >= 30 ? RC[sel - 30] : null;
+      add(sel === r1 ? "지금 종합 리스크" : "선택한 날 종합 리스크", v == null ? "–" : v.toFixed(3), `${dates[sel]} · ${level(v)}`, v == null ? null : rcol(v));
+      add("30일 전", m30 == null ? "–" : m30.toFixed(3), m30 == null || v == null ? "" : `${v >= m30 ? "+" : ""}${(v - m30).toFixed(3)} 변화`);
+      add("과거 사이클 고점 때", avg(PEAKS) == null ? "–" : avg(PEAKS).toFixed(2), PEAKS.map((i) => `${dates[i].slice(0, 7)} ${RC[i].toFixed(2)}`).join(" · "));
+      add("과거 하락장 바닥 때", avg(BOTS) == null ? "–" : avg(BOTS).toFixed(2), BOTS.map((i) => `${dates[i].slice(0, 7)} ${RC[i].toFixed(2)}`).join(" · "));
+    }
+    function rawOf(r, i) { const src = typeof r[4] === "string" ? S[r[4]] : r[4]; if (!src) return null; for (let j = i; j >= Math.max(0, i - 10); j--) if (src[j] != null) return src[j]; return null; }
+    function fmtRaw(r, v) { if (v == null) return "–"; if (r[0] === "spl") return v.toFixed(1) + "%"; if (Math.abs(v) >= 100) return Math.round(v).toLocaleString("en-US"); return v.toFixed(Math.abs(v) < 1 ? 3 : 2); }
+    function renderTable() {
+      const t = $("rTbl"); t.textContent = "";
+      const hr = el("tr"); ["구성 지표", "그날 값", "위험도 (0~1)", "수준", "원값 계산"].forEach((x, j) => { const th = el("th", null, x); if (!j || j === 4) th.style.textAlign = "left"; hr.appendChild(th); });
+      const th = el("thead"); th.appendChild(hr); t.appendChild(th); const tb = el("tbody");
+      const row = (name, raw, v, desc, strong) => { const tr = el("tr"); if (strong) tr.style.fontWeight = "600";
+        const a = el("td", null, name); a.style.textAlign = "left"; if (!strong) a.style.paddingLeft = "22px"; tr.appendChild(a);
+        tr.appendChild(el("td", null, raw)); const c = el("td", null, v == null ? "–" : v.toFixed(3)); if (v != null) c.style.color = rcol(v); tr.appendChild(c);
+        tr.appendChild(el("td", null, level(v))); const d = el("td", null, desc); d.style.textAlign = "left"; d.style.whiteSpace = "normal"; d.style.color = "var(--ink-2)"; tr.appendChild(d); tb.appendChild(tr); };
+      const nOk = RI.filter((r) => r[3][sel] != null).length;
+      row("종합 리스크", `${nOk}개 평균`, RC[sel], "아래 위험도의 평균 (5개 이상 있을 때)", true);
+      RI.forEach((r) => row(r[1], fmtRaw(r, rawOf(r, sel)), r[3][sel], r[2], false));
+      t.appendChild(tb);
+    }
+    let C = null;
+    function smooth(a) { const n = +ma; if (!n) return a; const out = new Array(N).fill(null); let s = 0, q = [];
+      for (let i = 0; i < N; i++) { const v = a[i]; if (v == null) { q = []; s = 0; continue; } q.push(v); s += v; if (q.length > n) s -= q.shift(); if (q.length === n) out[i] = s / n; } return out; }
+    function renderChart() {
+      const svg = $("r1"), W = svg.parentNode.clientWidth || 800, H = 380, PL = 64, PR = 44, PT = 10, PB = 26;
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H); svg.textContent = "";
+      const A = smooth(arrOf(key));
+      let si = r0, ei = Math.max(r1, pLast);
+      const yrs = { all: 99, "4y": 4, "2y": 2, "1y": 1 }[range] || 99;
+      if (yrs < 99) si = Math.max(si, ei - Math.round(yrs * 365));
+      if (zoom) { const a = dates.indexOf(zoom[0]), b = dates.indexOf(zoom[1]); if (a >= 0 && b > a) { si = Math.max(r0, a); ei = Math.min(Math.max(r1, pLast), b); } }
+      let lo = Infinity, hiP = 0; for (let i = si; i <= ei; i++) if (P[i] != null) { lo = Math.min(lo, P[i]); hiP = Math.max(hiP, P[i]); }
+      const L0 = Math.log10(lo * 0.9), L1 = Math.log10(hiP * 1.1);
+      const x = (i) => PL + (i - si) / Math.max(1, ei - si) * (W - PL - PR);
+      const yP = (v) => PT + (L1 - Math.log10(v)) / (L1 - L0) * (H - PT - PB);
+      const yS = (v) => PT + (1 - v) * (H - PT - PB);
+      const g = sv("g", {}, svg);
+      [0, 0.2, 0.4, 0.6, 0.8, 1].forEach((t) => { sv("line", { x1: PL, x2: W - PR, y1: yS(t), y2: yS(t), stroke: "var(--grid)" }, g);
+        const tx = sv("text", { x: W - PR + 6, y: yS(t) + 4, "font-size": 11, fill: "var(--up)" }, g); tx.textContent = t.toFixed(1); });
+      [0.2, 0.8].forEach((t) => sv("line", { x1: PL, x2: W - PR, y1: yS(t), y2: yS(t), stroke: t > 0.5 ? "var(--up)" : "var(--down)", "stroke-dasharray": "4 4", opacity: .55 }, g));
+      logTicks(lo * 0.9, hiP * 1.1).forEach((v) => { const tx = sv("text", { x: PL - 6, y: yP(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--price)" }, g);
+        tx.textContent = v >= 1000 ? "$" + nfEnC.format(v) : "$" + v; });
+      const span = ei - si, step = span > 3000 ? 2 : 1; let lastY = "";
+      for (let i = si; i <= ei; i++) { const y = dates[i].slice(0, 4); if (y !== lastY && (dates[i].slice(5) === "01-01" || i === si)) { lastY = y;
+        if (+y % step === 0 || span <= 3000) { const tx = sv("text", { x: x(i), y: H - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)" }, g); tx.textContent = y; } } }
+      const path = (arr, yf) => { let d = "", pen = false; for (let i = si; i <= ei; i++) { const v = arr[i]; if (v == null) { pen = false; continue; } d += (pen ? "L" : "M") + x(i).toFixed(1) + "," + yf(v).toFixed(1); pen = true; } return d; };
+      sv("path", { d: path(A, yS), fill: "none", stroke: "var(--up)", "stroke-width": 1.2, opacity: .85 }, g);
+      if (colorP) {   // 가격선을 그날 리스크 색으로 (10단계로 묶어 같은 색끼리 한 선으로)
+        sv("path", { d: path(P, yP), fill: "none", stroke: "var(--axis)", "stroke-width": 1 }, g);
+        let d = "", b = null, prev = null;
+        const flush = () => { if (d) sv("path", { d, fill: "none", stroke: rcol((b + 0.5) / 10), "stroke-width": 2.4, "stroke-linecap": "round" }, g); d = ""; };
+        for (let i = si; i <= ei; i++) { const v = A[i], p = P[i]; if (v == null || p == null) { flush(); prev = null; continue; }
+          const nb = Math.min(9, Math.floor(v * 10)); if (nb !== b) { flush(); b = nb; if (prev != null) d = "M" + x(prev).toFixed(1) + "," + yP(P[prev]).toFixed(1); }
+          d += (d ? "L" : "M") + x(i).toFixed(1) + "," + yP(p).toFixed(1); prev = i; }
+        flush();
+      } else sv("path", { d: path(P, yP), fill: "none", stroke: "var(--price)", "stroke-width": 1.6 }, g);
+      if (sel >= si && sel <= ei) sv("line", { x1: x(sel), x2: x(sel), y1: PT, y2: H - PB, stroke: "var(--ink)", "stroke-width": 1, "stroke-dasharray": "2 3" }, g);
+      const cross = sv("line", { y1: PT, y2: H - PB, stroke: "var(--axis)", visibility: "hidden" }, g);
+      const band = sv("rect", { y: PT, height: H - PT - PB, fill: "var(--accent)", opacity: .15, visibility: "hidden" }, g);
+      C = { si, ei, x, A, PL, PR, W, cross, band };
+      $("rKeyName").textContent = KEYS.find((k) => k[0] === key)[1] + (key === "risk_composite" ? "" : " 위험도") + (+ma ? ` (${ma}일 평균)` : "");
+    }
+    const svg = $("r1");
+    function idxAt(ev) { const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * C.W;
+      return Math.max(C.si, Math.min(C.ei, Math.round(C.si + (px - C.PL) / (C.W - C.PL - C.PR) * (C.ei - C.si)))); }
+    function showTip(i) { const tip = $("rTip"); C.cross.setAttribute("x1", C.x(i)); C.cross.setAttribute("x2", C.x(i)); C.cross.setAttribute("visibility", "visible");
+      const v = C.A[i]; tip.innerHTML = `<b>${dates[i]}</b><br>가격 ${fmt("price", P[i])}<br>${$("rKeyName").textContent}: <b style="color:${v == null ? "inherit" : rcol(v)}">${v == null ? "–" : v.toFixed(3)}</b> (${level(v)})`;
+      tip.style.display = "block"; const card = $("riskCard").getBoundingClientRect(), r = svg.getBoundingClientRect();
+      tip.style.left = Math.min(r.left - card.left + C.x(i) / C.W * r.width + 12, card.width - 200) + "px"; tip.style.top = (r.top - card.top + 12) + "px"; }
+    const hideTip = () => { $("rTip").style.display = "none"; if (C) C.cross.setAttribute("visibility", "hidden"); };
+    const ks = $("rKey"); KEYS.forEach(([k, n]) => ks.appendChild(el("option", { value: k }, k === "risk_composite" ? n : n + " 위험도"))); ks.value = key;
+    ks.addEventListener("change", () => { key = ks.value; saveR(); renderChart(); });
+    const rb = $("rRange"); [["all", "전체"], ["4y", "4년"], ["2y", "2년"], ["1y", "1년"]].forEach(([k, n]) => { const b = el("button", { class: "chip", "data-r": k }, n); rb.appendChild(b);
+      b.addEventListener("click", () => { range = k; zoom = null; saveR(); syncBtns(); renderChart(); }); });
+    const syncBtns = () => rb.querySelectorAll("button").forEach((b) => b.classList.toggle("on", !zoom && b.dataset.r === range));
+    $("rMa").value = ma; $("rMa").addEventListener("change", () => { ma = $("rMa").value; saveR(); renderChart(); });
+    $("rColor").checked = colorP; $("rColor").addEventListener("change", () => { colorP = $("rColor").checked; saveR(); renderChart(); });
+    const setSel = (i) => { sel = Math.max(r0, Math.min(r1, i)); renderSum(); renderTable(); renderChart(); };
+    let drag = null;
+    const pxOf = (e) => { const r = svg.getBoundingClientRect(); return (e.clientX - r.left) / r.width * C.W; };
+    svg.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; drag = { i: idxAt(e), px: pxOf(e) }; svg.setPointerCapture(e.pointerId); });
+    svg.addEventListener("pointermove", (e) => { showTip(idxAt(e));
+      if (drag && Math.abs(pxOf(e) - drag.px) > 5) { const a = C.x(drag.i), b = C.x(idxAt(e)); C.band.setAttribute("x", Math.min(a, b)); C.band.setAttribute("width", Math.abs(b - a)); C.band.setAttribute("visibility", "visible"); } });
+    svg.addEventListener("pointerleave", hideTip);
+    svg.addEventListener("pointerup", (e) => { if (!drag) return; const d = drag; drag = null; C.band.setAttribute("visibility", "hidden"); const j = idxAt(e);
+      if (Math.abs(pxOf(e) - d.px) > 5 && Math.abs(j - d.i) >= 7) { zoom = [dates[Math.min(d.i, j)], dates[Math.max(d.i, j)]]; saveR(); syncBtns(); hideTip(); renderChart(); } else setSel(j); });
+    svg.addEventListener("dblclick", () => { if (!zoom) return; zoom = null; saveR(); syncBtns(); renderChart(); });
+    svg.addEventListener("keydown", (e) => { if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return; e.preventDefault(); setSel(sel + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 30 : 1)); });
+    $("rNote").textContent = "계산: 지표마다 '최근 4년(1,460일) 동안의 값 중 오늘 값이 몇 % 위치인지'(그날까지의 값만, 최소 1년치 필요)를 0~1 위험도로 바꾸고, 있는 지표가 5개 이상인 날만 평균을 냅니다. "
+      + "4년 창을 쓰는 이유는 서모캡·RHODL처럼 시간이 갈수록 수준 자체가 변하는 지표도 한 사이클 안에서 비교되게 하려는 것. "
+      + "무료 데이터로 만든 내 버전이라 원본 그림과 숫자가 같지 않아요: mCTC는 채굴자 보유량이 유료라 '실현시총 ÷ 서모캡'으로, RHODL은 구간별 실현가치 대신 'HODL 웨이브 공급 × 그 기간 평균 가격'으로 근사했어요. "
+      + "출처: Coin Metrics 커뮤니티(가격·시총·MVRV·채굴 보상·수수료), bitcoin-data.com(이익 공급 비율·CDD·HODL 웨이브). 이익 공급 비율 등 1주 지연 지표는 최대 10일까지 직전 값으로 채워요. 과거 통계일 뿐 미래를 보장하지 않아요.";
+    syncBtns(); renderSum(); renderTable(); renderChart();
+    let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(renderChart, 150); });
+  })();
+
   // ---------- 고래 활동 점수 (2026-12-06, collect.py export의 whale_* 계산)
   let whaleRender = null;
   (function () {
@@ -1787,6 +1945,12 @@ details summary { cursor: pointer; color: var(--ink-2); }
     const tiles = [["기초자산 가격", usd(U), "Deribit 지수"], ["풋/콜 비율 (미결제약정)", (Pt / C).toFixed(2), Pt > C ? "풋이 더 많음" : "콜이 더 많음"],
       ["풋/콜 비율 (24시간 거래량)", CV ? (PV / CV).toFixed(2) : "–", "오늘 심리"], ["DVOL (예상 변동성)", dv == null ? "–" : dv.toFixed(1), dv == null ? "" : `과거 ${Math.round(percentile("dvol", dv))}% 위치`],
       ["콜 / 풋 미결제약정", `${btc(C)} / ${btc(Pt)}`, "BTC"], ["가장 큰 만기", big.exp, `${btc(big.call + big.put)} BTC · 맥스 페인 ${usd(big.maxpain)}`]];
+    const CM = O.cm || {}, NEAR = EX.find((e) => e.exp === O.near);
+    const pp = (v) => v == null ? "–" : (v > 0 ? "+" : "") + v.toFixed(1) + "%p";
+    if (CM.rr25_30d != null) tiles.push(["25델타 스큐 (30일)", pp(CM.rr25_30d), CM.rr25_30d > 0 ? "풋이 더 비쌈 = 하락 경계" : "콜이 더 비쌈 = 상승 기대"],
+      ["25델타 스큐 (7일)", pp(CM.rr25_7d), "단기 심리"]);
+    if (CM.atm_iv_30d != null) tiles.push(["ATM 변동성 7일 / 30일", `${CM.atm_iv_7d == null ? "–" : CM.atm_iv_7d.toFixed(0)}% / ${CM.atm_iv_30d.toFixed(0)}%`, CM.atm_iv_7d > CM.atm_iv_30d ? "단기가 더 높음(단기 불안)" : "장기가 더 높음(평상시 모양)"]);
+    if (NEAR) tiles.push(["가까운 만기 맥스 페인", usd(NEAR.maxpain), `${NEAR.exp} · 현재가 대비 ${NEAR.maxpain && U ? ((NEAR.maxpain / U - 1) * 100 > 0 ? "+" : "") + ((NEAR.maxpain / U - 1) * 100).toFixed(1) + "%" : "–"} · 풋/콜 ${NEAR.call ? (NEAR.put / NEAR.call).toFixed(2) : "–"}`]);
     const tb = $("optTiles"); tiles.forEach(([l, v, p]) => { const d = el("div", { class: "tile" }); d.style.cursor = "default";
       d.appendChild(el("div", { class: "l" }, l)); d.appendChild(el("div", { class: "v" }, v)); d.appendChild(el("div", { class: "p" }, p)); tb.appendChild(d); });
 
@@ -1848,8 +2012,37 @@ details summary { cursor: pointer; color: var(--ink-2); }
         tip: `<b>행사가 ${usd(k[0])}</b> (${e.exp} 만기)<br>콜 ${btc(k[1])} BTC · 풋 ${btc(k[2])} BTC` })), { h: 300, pb: 30, labelW: 52,
         lines: [[U, "var(--price)", "", "현재 " + usd(U)], [e.maxpain, "var(--ink)", "4 3", "맥스 페인 " + usd(e.maxpain)]], xOf: (v) => xOf(v) });
     }
+    // 만기별 변동성 곡선 (ATM·25델타 풋·콜) + 스큐 막대
+    function drawSmile() {
+      const svg = $("o3"), pts = EX.filter((e) => e.atm_iv != null);
+      if (!pts.length) { svg.parentNode.style.display = "none"; return; }
+      const W = svg.parentNode.clientWidth || 800, H = 260, PL = 48, PR = 48, PT = 14, PB = 40;
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H); svg.textContent = "";
+      const vals = pts.flatMap((e) => [e.atm_iv, e.put25, e.call25]).filter((v) => v != null);
+      const tk = niceTicks(Math.min(...vals) * 0.95, Math.max(...vals) * 1.05, 4), lo = tk[0], hi = tk[tk.length - 1];
+      const rrs = pts.map((e) => e.rr25).filter((v) => v != null), rmax = Math.max(1, ...rrs.map(Math.abs)) * 1.15;
+      const bw = (W - PL - PR) / pts.length, x = (i) => PL + (i + 0.5) * bw;
+      const y = (v) => PT + (hi - v) / (hi - lo) * (H - PT - PB), yr = (v) => PT + (1 - (v + rmax) / (2 * rmax)) * (H - PT - PB);
+      const g = sv("g", {}, svg);
+      tk.forEach((v) => { sv("line", { x1: PL, x2: W - PR, y1: y(v), y2: y(v), stroke: "var(--grid)" }, g);
+        const t = sv("text", { x: PL - 6, y: y(v) + 4, "text-anchor": "end" }, g); t.textContent = v + "%"; });
+      [-rmax / 1.15, 0, rmax / 1.15].forEach((v) => { const t = sv("text", { x: W - PR + 6, y: yr(v) + 4, fill: "var(--metric)" }, g); t.textContent = (v > 0 ? "+" : "") + v.toFixed(0); });
+      pts.forEach((e, i) => { if (e.rr25 == null) return; sv("rect", { x: x(i) - bw * 0.2, width: bw * 0.4, y: Math.min(yr(0), yr(e.rr25)), height: Math.abs(yr(e.rr25) - yr(0)), fill: "var(--metric)", opacity: .35 }, g);
+        const t = sv("text", { x: x(i), y: H - PB + 16, "text-anchor": "middle", fill: "var(--ink-2)" }, g); t.textContent = mlab(e.exp);
+        const t2 = sv("text", { x: x(i), y: H - PB + 30, "text-anchor": "middle", "font-size": 10 }, g); t2.textContent = "D-" + Math.max(0, dleft(e.exp)); });
+      [["atm_iv", "var(--price)"], ["put25", "var(--up)"], ["call25", "var(--hit-strong)"]].forEach(([f, c]) => {
+        let d = ""; pts.forEach((e, i) => { if (e[f] != null) d += (d ? "L" : "M") + x(i).toFixed(1) + "," + y(e[f]).toFixed(1); });
+        sv("path", { d, fill: "none", stroke: c, "stroke-width": 2 }, g);
+        pts.forEach((e, i) => { if (e[f] != null) sv("circle", { cx: x(i), cy: y(e[f]), r: 2.5, fill: c }, g); }); });
+      pts.forEach((e, i) => { const hit = sv("rect", { x: x(i) - bw / 2, y: PT, width: bw, height: H - PT - PB, fill: "transparent" }, g);
+        hit.addEventListener("pointermove", () => { const tip = $("optTip"); const f = (v) => v == null ? "–" : v.toFixed(1) + "%";
+          tip.innerHTML = `<b>${e.exp} 만기</b> (D-${Math.max(0, dleft(e.exp))})<br>ATM ${f(e.atm_iv)} · 25델타 풋 ${f(e.put25)} · 콜 ${f(e.call25)}<br>스큐 ${pp(e.rr25)}`; tip.style.display = "block";
+          const card = $("optCard").getBoundingClientRect(), r = svg.getBoundingClientRect();
+          tip.style.left = Math.min(r.left - card.left + (x(i) + bw / 2) / W * r.width + 8, card.width - 220) + "px"; tip.style.top = (r.top - card.top + 10) + "px"; });
+        hit.addEventListener("pointerleave", () => { $("optTip").style.display = "none"; }); });
+    }
     es.addEventListener("change", drawStrikes); $("optAllK").addEventListener("change", drawStrikes);
-    const draw = () => { drawExp(); drawStrikes(); };
+    const draw = () => { drawExp(); drawStrikes(); drawSmile(); };
     let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(draw, 150); });
     draw();
   })();
