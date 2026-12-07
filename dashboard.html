@@ -286,14 +286,15 @@ details summary { cursor: pointer; color: var(--ink-2); }
     <div class="bondsum" id="rSum"></div>
     <div class="charthead">
       <span class="row" style="gap:8px">
+        <span class="row" id="rView"></span>
         <select id="rKey" aria-label="차트에 그릴 리스크"></select>
         <span class="row" id="rRange"></span>
         <select id="rMa" aria-label="이동평균"><option value="0">이동평균 없음</option><option value="7">7일 평균</option><option value="30">30일 평균</option></select>
         <label class="inl" style="cursor:pointer"><input type="checkbox" id="rColor"> 가격선을 리스크 색으로</label>
       </span>
       <span class="row" style="gap:12px">
-        <span class="legend"><i style="background:var(--price);border-color:var(--price);height:3px"></i>가격 (왼쪽, 로그)</span>
-        <span class="legend"><i style="background:var(--up);border-color:var(--up);height:3px"></i><span id="rKeyName">리스크</span> (오른쪽)</span>
+        <span class="legend"><i style="background:var(--price);border-color:var(--price);height:3px"></i><span id="rLegP">가격 (왼쪽, 로그)</span></span>
+        <span class="legend"><i style="background:var(--up);border-color:var(--up);height:3px"></i><span id="rKeyName">리스크</span> <span id="rLegR">(오른쪽)</span></span>
       </span>
     </div>
     <div class="chartwrap"><svg id="r1" tabindex="0" role="img" aria-label="비트코인 가격과 종합 온체인 리스크"></svg></div>
@@ -1679,9 +1680,9 @@ details summary { cursor: pointer; color: var(--ink-2); }
     const level = (v) => v == null ? "데이터 없음" : LV.find((l) => v < l[0])[1];
     const rcol = (v) => `hsl(${Math.round(230 * (1 - Math.max(0, Math.min(1, v))))},75%,48%)`;
     let st = {}; try { st = JSON.parse(localStorage.getItem("btc-risk-v1") || "{}"); } catch (e) {}
-    let key = KEYS.some((k) => k[0] === st.key) ? st.key : "risk_composite", range = st.range || "all", ma = st.ma || "0", colorP = st.color !== false, zoom = st.zoom || null;
+    let key = KEYS.some((k) => k[0] === st.key) ? st.key : "risk_composite", range = st.range || "all", ma = st.ma || "0", colorP = st.color !== false, zoom = st.zoom || null, view = st.view === "split" ? "split" : "overlay";
     let sel = r1;
-    const saveR = () => { try { localStorage.setItem("btc-risk-v1", JSON.stringify({ key, range, ma, color: colorP, zoom })); } catch (e) {} };
+    const saveR = () => { try { localStorage.setItem("btc-risk-v1", JSON.stringify({ key, range, ma, color: colorP, zoom, view })); } catch (e) {} };
     const NS = "http://www.w3.org/2000/svg";
     const sv = (tag, a, parent) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e; };
     const di = (d) => { let lo = 0, hi = N - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (dates[m] < d) lo = m + 1; else hi = m; } return lo; };
@@ -1719,7 +1720,10 @@ details summary { cursor: pointer; color: var(--ink-2); }
     function smooth(a) { const n = +ma; if (!n) return a; const out = new Array(N).fill(null); let s = 0, q = [];
       for (let i = 0; i < N; i++) { const v = a[i]; if (v == null) { q = []; s = 0; continue; } q.push(v); s += v; if (q.length > n) s -= q.shift(); if (q.length === n) out[i] = s / n; } return out; }
     function renderChart() {
-      const svg = $("r1"), W = svg.parentNode.clientWidth || 800, H = 380, PL = 64, PR = 44, PT = 10, PB = 26;
+      // 겹쳐 보기: 한 칸에 가격·리스크 / 따로 보기: 위 가격, 아래 리스크(같은 날짜 축)
+      const split = view === "split", svg = $("r1"), W = svg.parentNode.clientWidth || 800, H = split ? 560 : 380, PL = 64, PR = 44, PT = split ? 22 : 10, PB = 26;
+      const GAP = 32, hP = split ? Math.round((H - PT - PB - GAP) * 0.6) : H - PT - PB;
+      const pT = PT, pB = PT + hP, sT = split ? pB + GAP : PT, sB = H - PB;
       svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H); svg.textContent = "";
       const A = smooth(arrOf(key));
       let si = r0, ei = Math.max(r1, pLast);
@@ -1729,11 +1733,17 @@ details summary { cursor: pointer; color: var(--ink-2); }
       let lo = Infinity, hiP = 0; for (let i = si; i <= ei; i++) if (P[i] != null) { lo = Math.min(lo, P[i]); hiP = Math.max(hiP, P[i]); }
       const L0 = Math.log10(lo * 0.9), L1 = Math.log10(hiP * 1.1);
       const x = (i) => PL + (i - si) / Math.max(1, ei - si) * (W - PL - PR);
-      const yP = (v) => PT + (L1 - Math.log10(v)) / (L1 - L0) * (H - PT - PB);
-      const yS = (v) => PT + (1 - v) * (H - PT - PB);
+      const yP = (v) => pT + (L1 - Math.log10(v)) / (L1 - L0) * (pB - pT);
+      const yS = (v) => sT + (1 - v) * (sB - sT);
       const g = sv("g", {}, svg);
+      const keyName = KEYS.find((k) => k[0] === key)[1] + (key === "risk_composite" ? "" : " 위험도") + (+ma ? ` (${ma}일 평균)` : "");
+      if (split) {
+        logTicks(lo * 0.9, hiP * 1.1).forEach((v) => sv("line", { x1: PL, x2: W - PR, y1: yP(v), y2: yP(v), stroke: "var(--grid)" }, g));
+        const t1 = sv("text", { x: PL, y: pT - 8, "font-size": 12, "font-weight": 600, fill: "var(--ink-2)" }, g); t1.textContent = "비트코인 가격 (로그)";
+        const t2 = sv("text", { x: PL, y: sT - 8, "font-size": 12, "font-weight": 600, fill: "var(--ink-2)" }, g); t2.textContent = keyName + " (0~1)";
+      }
       [0, 0.2, 0.4, 0.6, 0.8, 1].forEach((t) => { sv("line", { x1: PL, x2: W - PR, y1: yS(t), y2: yS(t), stroke: "var(--grid)" }, g);
-        const tx = sv("text", { x: W - PR + 6, y: yS(t) + 4, "font-size": 11, fill: "var(--up)" }, g); tx.textContent = t.toFixed(1); });
+        const tx = sv("text", { x: split ? PL - 6 : W - PR + 6, y: yS(t) + 4, "font-size": 11, fill: "var(--up)", "text-anchor": split ? "end" : "start" }, g); tx.textContent = t.toFixed(1); });
       [0.2, 0.8].forEach((t) => sv("line", { x1: PL, x2: W - PR, y1: yS(t), y2: yS(t), stroke: t > 0.5 ? "var(--up)" : "var(--down)", "stroke-dasharray": "4 4", opacity: .55 }, g));
       logTicks(lo * 0.9, hiP * 1.1).forEach((v) => { const tx = sv("text", { x: PL - 6, y: yP(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--price)" }, g);
         tx.textContent = v >= 1000 ? "$" + nfEnC.format(v) : "$" + v; });
@@ -1755,7 +1765,8 @@ details summary { cursor: pointer; color: var(--ink-2); }
       const cross = sv("line", { y1: PT, y2: H - PB, stroke: "var(--axis)", visibility: "hidden" }, g);
       const band = sv("rect", { y: PT, height: H - PT - PB, fill: "var(--accent)", opacity: .15, visibility: "hidden" }, g);
       C = { si, ei, x, A, PL, PR, W, cross, band };
-      $("rKeyName").textContent = KEYS.find((k) => k[0] === key)[1] + (key === "risk_composite" ? "" : " 위험도") + (+ma ? ` (${ma}일 평균)` : "");
+      $("rKeyName").textContent = keyName;
+      $("rLegR").textContent = split ? "(아래)" : "(오른쪽)"; $("rLegP").textContent = split ? "가격 (위, 로그)" : "가격 (왼쪽, 로그)";
     }
     const svg = $("r1");
     function idxAt(ev) { const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * C.W;
@@ -1765,6 +1776,10 @@ details summary { cursor: pointer; color: var(--ink-2); }
       tip.style.display = "block"; const card = $("riskCard").getBoundingClientRect(), r = svg.getBoundingClientRect();
       tip.style.left = Math.min(r.left - card.left + C.x(i) / C.W * r.width + 12, card.width - 200) + "px"; tip.style.top = (r.top - card.top + 12) + "px"; }
     const hideTip = () => { $("rTip").style.display = "none"; if (C) C.cross.setAttribute("visibility", "hidden"); };
+    const vb = $("rView"); [["overlay", "겹쳐 보기"], ["split", "따로 보기"]].forEach(([k, n]) => { const b = el("button", { class: "chip", "data-v": k }, n); vb.appendChild(b);
+      b.addEventListener("click", () => { view = k; saveR(); syncView(); hideTip(); renderChart(); }); });
+    const syncView = () => vb.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === view));
+    syncView();
     const ks = $("rKey"); KEYS.forEach(([k, n]) => ks.appendChild(el("option", { value: k }, k === "risk_composite" ? n : n + " 위험도"))); ks.value = key;
     ks.addEventListener("change", () => { key = ks.value; saveR(); renderChart(); });
     const rb = $("rRange"); [["all", "전체"], ["4y", "4년"], ["2y", "2년"], ["1y", "1년"]].forEach(([k, n]) => { const b = el("button", { class: "chip", "data-r": k }, n); rb.appendChild(b);
