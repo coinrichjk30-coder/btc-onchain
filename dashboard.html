@@ -96,6 +96,11 @@ td.sep, th.sep { border-left: 1px solid var(--grid); }
 .charthead .t { font-weight: 600; }
 .legend { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-2); font-size: 12px; }
 .legend i { display: inline-block; width: 14px; height: 10px; background: var(--hit); border: 1px solid var(--hit-strong); border-radius: 2px; }
+.wgrid { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.wcomps { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; width: 100%; }
+.wcomp, .wmain { display: flex; flex-direction: column; align-items: center; }
+.wt { font-weight: 600; font-size: 14px; margin-top: 4px; }
+.wt.big { font-size: 18px; }
 .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); display: none; z-index: 5; min-width: 150px; }
 .tip .d { color: var(--ink-2); margin-bottom: 4px; }
 .tip .r { display: flex; align-items: center; gap: 6px; }
@@ -118,6 +123,7 @@ details summary { cursor: pointer; color: var(--ink-2); }
 <script src="data/data.js"></script>
 <script src="data/macro.js"></script>
 <script src="manual_data.js"></script>
+<script src="data/options.js"></script>
 </head>
 <body>
 <div class="wrap" id="app">
@@ -274,6 +280,67 @@ details summary { cursor: pointer; color: var(--ink-2); }
     <p class="note" id="bearNote"></p>
   </section>
 
+  <section class="card" style="position:relative" id="whaleCard">
+    <h2>고래 활동 점수 <span class="sub">(자체 계산)</span></h2>
+    <p class="sub">지금 고래 움직임이 과거에 비해 얼마나 이례적인지 0~1로 표시합니다. 방향(매수·매도)이 아니라 움직임의 크기를 봐요. 그날까지의 데이터만 써서 계산했어요.</p>
+    <div class="wgrid">
+      <div class="wmain" id="wGMain"></div>
+      <div class="wcomps" id="wGComps"></div>
+    </div>
+    <div class="row" style="gap:10px;align-items:center;margin:6px 0 4px">
+      <button id="wPlay" aria-label="재생" style="width:34px">▶</button>
+      <input type="range" id="wSlider" style="flex:1;min-width:200px" aria-label="날짜 선택">
+      <span id="wDate" style="font-weight:600;min-width:90px;text-align:right"></span>
+      <button id="wLatest" class="chip">최신</button>
+    </div>
+    <div class="charthead" style="margin-top:12px">
+      <span class="row" style="gap:8px">
+        <select id="wKey" aria-label="차트에 그릴 점수"></select>
+        <span class="row" id="wRange"></span>
+        <select id="wMa" aria-label="이동평균"><option value="0">이동평균 없음</option><option value="7">7일 평균</option><option value="30">30일 평균</option></select>
+        <label class="inl" style="cursor:pointer"><input type="checkbox" id="wHi"> 0.7 이상 강조</label>
+      </span>
+      <span class="row" style="gap:12px">
+        <span class="legend"><i style="background:var(--price);border-color:var(--price);height:3px"></i>가격 (왼쪽, 로그)</span>
+        <span class="legend"><i style="background:var(--up);border-color:var(--up);height:3px"></i><span id="wKeyName">점수</span> (오른쪽)</span>
+      </span>
+    </div>
+    <div class="chartwrap"><svg id="w1" tabindex="0" role="img" aria-label="비트코인 가격과 고래 활동 점수"></svg></div>
+    <div class="tip" id="wTip"></div>
+    <p class="sub" style="color:var(--muted);margin:4px 0 10px">차트를 클릭하면 그날 점수로 위 게이지와 아래 표가 바뀌어요 · 좌우로 드래그하면 그 구간 확대 · 더블클릭하면 원래대로</p>
+    <div class="tablewrap"><table id="wTbl"></table></div>
+    <p class="note" id="wNote"></p>
+  </section>
+
+  <section class="card" style="position:relative" id="optCard">
+    <h2>비트코인 옵션 <span class="sub" id="optTime"></span></h2>
+    <p class="sub">Deribit(비트코인 옵션 거래 대부분이 몰린 거래소)의 콜·풋 미결제약정이 만기별·행사가별로 얼마나 쌓였는지 보여줘요. 단위는 BTC(계약 1개 = 1 BTC).</p>
+    <div class="tiles" id="optTiles" style="margin:8px 0 12px"></div>
+    <div class="charthead">
+      <span class="t">만기별 미결제약정</span>
+      <span class="row" style="gap:12px">
+        <span class="legend"><i style="background:var(--hit-strong);border-color:var(--hit-strong)"></i>콜 (상승에 베팅)</span>
+        <span class="legend"><i style="background:var(--up);border-color:var(--up)"></i>풋 (하락 대비)</span>
+      </span>
+    </div>
+    <div class="chartwrap"><svg id="o1" role="img" aria-label="만기별 콜·풋 미결제약정"></svg></div>
+    <div class="tablewrap" style="margin-top:10px"><table id="optBuckets"></table></div>
+    <div class="charthead" style="margin-top:16px">
+      <span class="row" style="gap:8px"><span class="t">행사가별 미결제약정</span>
+        <select id="optExp" aria-label="만기 선택"></select>
+        <label class="inl" style="cursor:pointer"><input type="checkbox" id="optAllK"> 모든 행사가</label></span>
+      <span class="row" style="gap:12px">
+        <span class="legend"><i style="background:none;border:0;border-left:2px solid var(--price);width:0;height:12px"></i>현재 가격</span>
+        <span class="legend"><i style="background:none;border:0;border-left:2px dashed var(--ink);width:0;height:12px"></i>맥스 페인</span>
+      </span>
+    </div>
+    <div class="chartwrap"><svg id="o2" role="img" aria-label="선택한 만기의 행사가별 콜·풋 미결제약정"></svg></div>
+    <div class="tip" id="optTip"></div>
+    <p class="note">맥스 페인: 그 가격에서 만기가 끝나면 옵션을 산 사람들이 받는 돈이 가장 적어지는 행사가. 만기가 가까울수록 가격이 그쪽으로 끌린다는 말이 있지만 늘 맞지는 않아요.
+      풋/콜 비율이 1보다 크면 하락 대비(풋)가 더 많이 쌓인 것. DVOL·풋/콜 비율의 과거 추이는 위 차트의 지표 목록 "옵션" 그룹에서 볼 수 있어요(풋/콜은 2026-12-06부터 매일 쌓임).
+      옵션 분포는 <code>update.bat</code>을 실행한 그 순간의 값이에요.</p>
+  </section>
+
   <section class="card">
     <h2>독립된 사례 목록 <span class="sub" id="epCount"></span></h2>
     <div class="tablewrap"><table id="episodes"></table></div>
@@ -283,7 +350,7 @@ details summary { cursor: pointer; color: var(--ink-2); }
     <details>
       <summary>지표 설명 · 데이터 출처</summary>
       <div id="glossary" style="margin-top:10px"></div>
-      <p class="note">출처: Coin Metrics 커뮤니티 API(가격·MVRV·주소·해시레이트·거래소 흐름), alternative.me(공포탐욕), 바이낸스 선물 API(펀딩비·OI·롱숏), bitcoin-data.com(SOPR·STH/LTH MVRV·ETF, 무료는 1주 지연), 미국 연준 FRED(순유동성·기준금리·국채/회사채 금리·신용 스프레드·HQM 회사채 금리곡선·기업이익·기업 부채/시가총액), 야후 파이낸스(TLT·QLTA 채권 ETF·S&P 500).
+      <p class="note">출처: Coin Metrics 커뮤니티 API(가격·MVRV·주소·해시레이트·거래소 흐름), alternative.me(공포탐욕), 바이낸스 선물 API(펀딩비·OI·롱숏), bitcoin-data.com(SOPR·STH/LTH MVRV·ETF, 무료는 1주 지연), 미국 연준 FRED(순유동성·기준금리·국채/회사채 금리·신용 스프레드·HQM 회사채 금리곡선·기업이익·기업 부채/시가총액), 야후 파이낸스(TLT·QLTA 채권 ETF·S&P 500), blockchain.com(온체인 거래액·트랜잭션 수, 고래 활동 점수용), Deribit(옵션 미결제약정·DVOL).
       MVRV-Z·NUPL·실현가격·퓨엘·메이어·해시리본은 위 데이터로 직접 계산. 업데이트: <code>update.bat</code> 실행.</p>
     </details>
   </section>
@@ -1401,8 +1468,9 @@ details summary { cursor: pointer; color: var(--ink-2); }
     const B0 = idxs[0];
     function bRange() {
       const v = state.bearView;
-      let si = Math.max(B0, viewIdx(v && v.from, 0)), ei = v && v.to ? Math.min(li, viewIdx(v.to, li)) : li;
-      if (ei - si < 7) { si = B0; ei = li; }
+      // 가격은 실현가보다 하루쯤 먼저 들어오므로 차트 끝은 마지막 가격 날짜(pLast)까지
+      let si = Math.max(B0, viewIdx(v && v.from, 0)), ei = v && v.to ? Math.min(pLast, viewIdx(v.to, pLast)) : pLast;
+      if (ei - si < 7) { si = B0; ei = pLast; }
       return { si, ei };
     }
     function bSetView(from, to) { state.bearView = from || to ? { from: from || null, to: to || null } : null; renderBear(); save(); }
@@ -1410,13 +1478,13 @@ details summary { cursor: pointer; color: var(--ink-2); }
       const b = el("button", { class: "chip", type: "button" }, name); if (yr !== null) b.dataset.y = yr;
       b.addEventListener("click", () => {
         if (yr === null) return bSetView(null, null);
-        const end = new Date(dates[li] + "T00:00:00Z"); end.setUTCDate(end.getUTCDate() - Math.round(yr * 365));
+        const end = new Date(dates[pLast] + "T00:00:00Z"); end.setUTCDate(end.getUTCDate() - Math.round(yr * 365));
         bSetView(end.toISOString().slice(0, 10), null);
       });
       $("bearPresets").appendChild(b);
     });
     $("bFrom").addEventListener("change", () => bSetView($("bFrom").value, state.bearView && state.bearView.to));
-    $("bTo").addEventListener("change", () => bSetView(state.bearView && state.bearView.from, $("bTo").value >= dates[li] ? null : $("bTo").value));
+    $("bTo").addEventListener("change", () => bSetView(state.bearView && state.bearView.from, $("bTo").value >= dates[pLast] ? null : $("bTo").value));
     WIDTHS.forEach(([name, wv]) => {
       const b = el("button", { class: "chip", type: "button" }, name); b.dataset.w = wv;
       b.addEventListener("click", () => { state.width = wv; applyWidth(); renderCharts(); renderBear(); save(); });
@@ -1510,7 +1578,7 @@ details summary { cursor: pointer; color: var(--ink-2); }
         under: isMv ? (x, y) => { $("b2").appendChild(sv("rect", { x: x(Math.max(si, cur.p)), y: y(Math.max(rA, rB)), width: Math.max(2, x(ei) - x(Math.max(si, cur.p))), height: Math.max(2, Math.abs(y(rA) - y(rB))), fill: "var(--metric)", "fill-opacity": 0.25 }));
           const tx = sv("text", { x: x(Math.max(si, cur.p)) + 6, y: y(Math.max(rA, rB)) - 4, "text-anchor": "start", style: "paint-order:stroke;stroke:var(--surface);stroke-width:3px;fill:var(--metric)" }); tx.textContent = "추정 바닥 배수 " + r2(Math.min(rA, rB)) + "~" + r2(Math.max(rA, rB)); $("b2").appendChild(tx); } : null,
       });
-      $("bFrom").value = dates[si]; $("bTo").value = dates[ei]; $("bFrom").min = $("bTo").min = dates[B0]; $("bFrom").max = $("bTo").max = dates[li];
+      $("bFrom").value = dates[si]; $("bTo").value = dates[ei]; $("bFrom").min = $("bTo").min = dates[B0]; $("bFrom").max = $("bTo").max = dates[pLast];
       const span = (ei - si) / 365, v = state.bearView;
       document.querySelectorAll("#bearPresets button").forEach((b) => { const yr = b.dataset.y ? +b.dataset.y : null; b.classList.toggle("on", yr === null ? !v : !!v && !v.to && Math.abs(span - yr) < 0.02); });
       document.querySelectorAll("#bearHeight button").forEach((b) => b.classList.toggle("on", b.dataset.h === state.bearH));
@@ -1563,6 +1631,227 @@ details summary { cursor: pointer; color: var(--ink-2); }
     document.querySelectorAll("#widthBtns button").forEach((b) => b.addEventListener("click", renderBear));
     bearRender = renderBear;
     renderBear();
+  })();
+
+  // ---------- 고래 활동 점수 (2026-12-06, collect.py export의 whale_* 계산)
+  let whaleRender = null;
+  (function () {
+    const WS = S.whale_score, WI = D.whale_inputs || {};
+    if (!WS) { $("whaleCard").style.display = "none"; return; }
+    const COMPS = [["whale_tx", "① 대형 거래"], ["whale_exch", "② 거래소 활동"], ["whale_age", "③ 오래된 코인 이동"], ["whale_hold", "④ 고래 보유 변화"]];
+    const KEYS = [["whale_score", "종합 점수"]].concat(COMPS);
+    const w0 = firstIdx("whale_score"), w1 = lastIdx("whale_score");
+    const LEVELS = [[0.25, "낮음"], [0.4, "보통"], [0.5, "약간 높음"], [0.7, "높음"], [Infinity, "매우 높음"]];
+    const level = (v) => v == null ? "데이터 없음" : LEVELS.find((l) => v < l[0])[1];
+    const BANDS = ["#cfe2fb", "#9cc3f3", "#6aa3ea", "#3a82dd", "#1f5fb5"];
+    const ws = JSON.parse(localStorage.getItem("btc-whale-v1") || "{}");
+    let sel = ws.sel && dates.indexOf(ws.sel) >= w0 ? Math.min(dates.indexOf(ws.sel), w1) : w1;
+    let key = ws.key || "whale_score", range = ws.range || "4y", ma = ws.ma || "0", hi = !!ws.hi, zoom = ws.zoom || null;
+    const saveW = () => localStorage.setItem("btc-whale-v1", JSON.stringify({ sel: sel === w1 ? null : dates[sel], key, range, ma, hi, zoom }));
+    const si0 = () => Math.max(w0, firstIdx(key));
+    const NS = "http://www.w3.org/2000/svg";
+    const sv = (tag, a, parent) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e; };
+
+    function gauge(host, title, v, big) {
+      const W = big ? 240 : 170, R = big ? 88 : 62, cx = W / 2, cy = R + 20, H = cy + (big ? 52 : 42);
+      host.textContent = "";
+      host.appendChild(el("div", { class: big ? "wt big" : "wt" }, title));
+      const s = sv("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": `${title} ${v == null ? "데이터 없음" : v.toFixed(3)}` }, host);
+      const pt = (f, r) => [cx - r * Math.cos(Math.PI * f), cy - r * Math.sin(Math.PI * f)];
+      const sw = big ? 16 : 12;
+      BANDS.forEach((c, b) => { const [x0, y0] = pt(b / 5, R), [x1, y1] = pt((b + 1) / 5 - 0.004, R);
+        sv("path", { d: `M${x0},${y0} A${R},${R} 0 0 1 ${x1},${y1}`, fill: "none", stroke: c, "stroke-width": sw }, s); });
+      [0, 0.2, 0.4, 0.6, 0.8, 1].forEach((t) => { const [x, y] = pt(t, R + sw / 2 + 9);
+        const tx = sv("text", { x, y: y + 3, "text-anchor": "middle", "font-size": big ? 11 : 10, fill: "var(--muted)" }, s); tx.textContent = t === 0 || t === 1 ? t : t.toFixed(1); });
+      if (v != null) { const [x, y] = pt(v, R - sw / 2 - 4);
+        sv("line", { x1: cx, y1: cy, x2: x, y2: y, stroke: "var(--ink)", "stroke-width": big ? 3 : 2.2, "stroke-linecap": "round" }, s);
+        sv("circle", { cx, cy, r: big ? 5 : 4, fill: "var(--ink)" }, s); }
+      const t1 = sv("text", { x: cx, y: cy + (big ? 28 : 22), "text-anchor": "middle", "font-size": big ? 24 : 17, "font-weight": 700, fill: "var(--ink)" }, s); t1.textContent = v == null ? "–" : v.toFixed(3);
+      const t2 = sv("text", { x: cx, y: cy + (big ? 46 : 37), "text-anchor": "middle", "font-size": big ? 13 : 11, fill: "var(--ink-2)" }, s); t2.textContent = level(v);
+    }
+
+    function renderGauges() {
+      gauge($("wGMain"), "고래 활동 점수", WS[sel], true);
+      const box = $("wGComps"); box.textContent = "";
+      COMPS.forEach(([k, n]) => { const d = el("div", { class: "wcomp" }); box.appendChild(d); gauge(d, n, S[k] ? S[k][sel] : null, false); });
+      $("wDate").textContent = dates[sel]; $("wSlider").value = sel;
+      // 입력별 표
+      const t = $("wTbl"); t.textContent = "";
+      const hr = el("tr"); ["구성 / 입력", "점수 (0~1)", "수준"].forEach((x, j) => { const th = el("th", null, x); if (!j) th.style.textAlign = "left"; hr.appendChild(th); });
+      const th = el("thead"); th.appendChild(hr); t.appendChild(th);
+      const tb = el("tbody");
+      const row = (name, v, strong) => { const tr = el("tr"); const a = el("td", null, name); a.style.textAlign = "left"; if (!strong) a.style.paddingLeft = "22px"; else tr.style.fontWeight = "600";
+        tr.appendChild(a); tr.appendChild(el("td", null, v == null ? "–" : v.toFixed(3))); tr.appendChild(el("td", null, v == null ? "데이터 없음" : level(v))); tb.appendChild(tr); };
+      row("종합 점수", WS[sel], true);
+      COMPS.forEach(([k, n]) => { row(n, S[k] ? S[k][sel] : null, true); (WI[k] || []).forEach(([nm, arr]) => row(nm, arr[sel], false)); });
+      t.appendChild(tb);
+    }
+
+    let C = null, tipI = null;
+    function smooth(a) { const n = +ma; if (!n) return a; const out = new Array(N).fill(null); let s = 0, q = [];
+      for (let i = 0; i < N; i++) { const v = a[i]; if (v == null) { q = []; s = 0; continue; } q.push(v); s += v; if (q.length > n) s -= q.shift(); if (q.length === n) out[i] = s / n; } return out; }
+    function renderChart() {
+      const svg = $("w1"), W = svg.parentNode.clientWidth || 800, H = 340, PL = 64, PR = 44, PT = 10, PB = 26;
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H); svg.textContent = "";
+      const yrs = { all: 99, "4y": 4, "2y": 2, "1y": 1 }[range];
+      const A = smooth(S[key] || []);
+      let si = Math.max(w0, firstIdx(key)), ei = Math.max(w1, pLast);
+      if (yrs < 99) si = Math.max(si, ei - Math.round(yrs * 365));
+      if (zoom) { const a = dates.indexOf(zoom[0]), b = dates.indexOf(zoom[1]); if (a >= 0 && b > a) { si = Math.max(si0(), a); ei = Math.min(Math.max(w1, pLast), b); } }
+      let lo = Infinity, hiP = 0; for (let i = si; i <= ei; i++) if (P[i] != null) { lo = Math.min(lo, P[i]); hiP = Math.max(hiP, P[i]); }
+      const L0 = Math.log10(lo * 0.9), L1 = Math.log10(hiP * 1.1);
+      const x = (i) => PL + (i - si) / Math.max(1, ei - si) * (W - PL - PR);
+      const yP = (v) => PT + (L1 - Math.log10(v)) / (L1 - L0) * (H - PT - PB);
+      const yS = (v) => PT + (1 - v) * (H - PT - PB);
+      const g = sv("g", {}, svg);
+      [0, 0.2, 0.4, 0.6, 0.8, 1].forEach((t) => { sv("line", { x1: PL, x2: W - PR, y1: yS(t), y2: yS(t), stroke: "var(--grid)" }, g);
+        const tx = sv("text", { x: W - PR + 6, y: yS(t) + 4, "font-size": 11, fill: "var(--up)" }, g); tx.textContent = t.toFixed(1); });
+      logTicks(lo * 0.9, hiP * 1.1).forEach((v) => { const tx = sv("text", { x: PL - 6, y: yP(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--price)" }, g);
+        tx.textContent = v >= 1000 ? "$" + nfEnC.format(v) : "$" + v; });
+      let lastY = ""; for (let i = si; i <= ei; i++) { const y = dates[i].slice(0, 4); if (y !== lastY && dates[i].slice(5) <= "01-31") { lastY = y;
+        if (dates[i].slice(5, 10) === "01-01" || i === si) { const tx = sv("text", { x: x(i), y: H - 8, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)" }, g); tx.textContent = y; } } }
+      if (hi) { sv("line", { x1: PL, x2: W - PR, y1: yS(0.7), y2: yS(0.7), stroke: "var(--up)", "stroke-dasharray": "4 4", opacity: .7 }, g);
+        let s0 = null; for (let i = si; i <= ei + 1; i++) { const on = i <= ei && A[i] != null && A[i] >= 0.7;
+          if (on && s0 == null) s0 = i; if (!on && s0 != null) { sv("rect", { x: x(s0), y: PT, width: Math.max(1, x(i - 1) - x(s0)), height: H - PT - PB, fill: "var(--up)", opacity: .1 }, g); s0 = null; } } }
+      const path = (arr, yf) => { let d = "", pen = false; for (let i = si; i <= ei; i++) { const v = arr[i]; if (v == null) { pen = false; continue; } d += (pen ? "L" : "M") + x(i).toFixed(1) + "," + yf(v).toFixed(1); pen = true; } return d; };
+      sv("path", { d: path(A, yS), fill: "none", stroke: "var(--up)", "stroke-width": 1.1, opacity: .85 }, g);
+      sv("path", { d: path(P, yP), fill: "none", stroke: "var(--price)", "stroke-width": 1.6 }, g);
+      if (sel >= si && sel <= ei) sv("line", { x1: x(sel), x2: x(sel), y1: PT, y2: H - PB, stroke: "var(--ink)", "stroke-width": 1, "stroke-dasharray": "2 3" }, g);
+      const cross = sv("line", { y1: PT, y2: H - PB, stroke: "var(--axis)", visibility: "hidden" }, g);
+      const band = sv("rect", { y: PT, height: H - PT - PB, fill: "var(--accent)", opacity: .15, visibility: "hidden" }, g);
+      C = { si, ei, x, A, PL, PR, W, cross, band };
+      const nm = KEYS.find((k) => k[0] === key)[1]; $("wKeyName").textContent = nm + (+ma ? ` (${ma}일 평균)` : "");
+    }
+    function idxAt(ev) { const r = $("w1").getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * C.W;
+      return Math.max(C.si, Math.min(C.ei, Math.round(C.si + (px - C.PL) / (C.W - C.PL - C.PR) * (C.ei - C.si)))); }
+    function showTip(i, ev) { tipI = i; const tip = $("wTip"); C.cross.setAttribute("x1", C.x(i)); C.cross.setAttribute("x2", C.x(i)); C.cross.setAttribute("visibility", "visible");
+      tip.innerHTML = `<b>${dates[i]}</b><br>가격 ${fmt("price", P[i])}<br>${$("wKeyName").textContent}: ${C.A[i] == null ? "–" : C.A[i].toFixed(3)} (${level(C.A[i])})`;
+      tip.style.display = "block"; const card = $("whaleCard").getBoundingClientRect(), svgR = $("w1").getBoundingClientRect();
+      const left = svgR.left - card.left + C.x(i) / C.W * svgR.width; tip.style.left = Math.min(left + 12, card.width - 190) + "px"; tip.style.top = (svgR.top - card.top + 12) + "px"; }
+    const hideTip = () => { tipI = null; $("wTip").style.display = "none"; if (C) C.cross.setAttribute("visibility", "hidden"); };
+
+    // 컨트롤
+    const ks = $("wKey"); KEYS.forEach(([k, n]) => { if (S[k]) ks.appendChild(el("option", { value: k }, n)); }); if (!S[key]) key = "whale_score"; ks.value = key;
+    ks.addEventListener("change", () => { key = ks.value; saveW(); renderChart(); });
+    const rb = $("wRange"); [["all", "전체"], ["4y", "4년"], ["2y", "2년"], ["1y", "1년"]].forEach(([k, n]) => { const b = el("button", { class: "chip", "data-r": k }, n); rb.appendChild(b);
+      b.addEventListener("click", () => { range = k; zoom = null; saveW(); syncBtns(); renderChart(); }); });
+    const syncBtns = () => rb.querySelectorAll("button").forEach((b) => b.classList.toggle("on", !zoom && b.dataset.r === range));
+    $("wMa").value = ma; $("wMa").addEventListener("change", () => { ma = $("wMa").value; saveW(); renderChart(); });
+    $("wHi").checked = hi; $("wHi").addEventListener("change", () => { hi = $("wHi").checked; saveW(); renderChart(); });
+    const sl = $("wSlider"); sl.min = w0; sl.max = w1;
+    const setSel = (i) => { sel = Math.max(w0, Math.min(w1, i)); saveW(); renderGauges(); renderChart(); };
+    sl.addEventListener("input", () => setSel(+sl.value));
+    $("wLatest").addEventListener("click", () => { stop(); setSel(w1); });
+    let timer = null; const stop = () => { if (timer) clearInterval(timer); timer = null; $("wPlay").textContent = "▶"; $("wPlay").setAttribute("aria-label", "재생"); };
+    $("wPlay").addEventListener("click", () => { if (timer) return stop(); if (sel >= w1) sel = w0; $("wPlay").textContent = "❚❚"; $("wPlay").setAttribute("aria-label", "멈춤");
+      timer = setInterval(() => { if (sel >= w1) { stop(); return; } setSel(sel + 7); }, 60); });
+    const svg = $("w1");
+    // 드래그 = 그 구간 확대, 그냥 클릭 = 그날 선택, 더블클릭 = 확대 풀기
+    let drag = null;
+    const pxOf = (e) => { const r = svg.getBoundingClientRect(); return (e.clientX - r.left) / r.width * C.W; };
+    svg.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; drag = { i: idxAt(e), px: pxOf(e) }; svg.setPointerCapture(e.pointerId); });
+    svg.addEventListener("pointermove", (e) => { showTip(idxAt(e), e);
+      if (drag && Math.abs(pxOf(e) - drag.px) > 5) { const a = C.x(drag.i), b = C.x(idxAt(e)); C.band.setAttribute("x", Math.min(a, b)); C.band.setAttribute("width", Math.abs(b - a)); C.band.setAttribute("visibility", "visible"); } });
+    svg.addEventListener("pointerleave", hideTip);
+    svg.addEventListener("pointerup", (e) => { if (!drag) return; const d = drag; drag = null; C.band.setAttribute("visibility", "hidden");
+      const j = idxAt(e);
+      if (Math.abs(pxOf(e) - d.px) > 5 && Math.abs(j - d.i) >= 7) { zoom = [dates[Math.min(d.i, j)], dates[Math.max(d.i, j)]]; saveW(); syncBtns(); hideTip(); renderChart(); }
+      else { stop(); setSel(j); } });
+    svg.addEventListener("dblclick", () => { if (!zoom) return; zoom = null; saveW(); syncBtns(); renderChart(); });
+    svg.addEventListener("keydown", (e) => { if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return; e.preventDefault(); stop(); setSel(sel + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 30 : 1)); });
+    $("wNote").textContent = "계산: 입력마다 '최근 7일 평균 ÷ 1년 평균'(고래 보유는 '30일 변화 크기')가 그날까지의 과거 값 중 몇 % 위치인지를 0~1로 바꾸고, 구성 안에서 평균 → 구성 점수, 있는 구성 점수의 평균 → 종합 점수. "
+      + "참고한 유료 지표의 $10만·$100만 이상 거래 건수, 상위 10개 거래소 흐름, 거래소 유입의 고래 비율·코인 나이는 무료 데이터가 없어서 ①은 온체인 거래액·평균 거래 크기(blockchain.com), ③은 전체 네트워크의 CDD·VDD(bitcoin-data.com)로 대신했어요. "
+      + "④는 1,000 BTC 이상 주소 데이터가 2022-12부터라 2023-07부터 들어가요. 수준: 0.25 미만 낮음 · 0.4 미만 보통 · 0.5 미만 약간 높음 · 0.7 미만 높음 · 0.7 이상 매우 높음.";
+    syncBtns();
+    let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(renderChart, 150); });
+    whaleRender = () => { renderGauges(); renderChart(); };
+    whaleRender();
+  })();
+
+  // ---------- 비트코인 옵션 (2026-12-06, data/options.js = collect.py fetch_options 스냅샷)
+  (function () {
+    const O = window.OPTIONS_DATA;
+    if (!O || !O.expiries || !O.expiries.length) { $("optCard").style.display = "none"; return; }
+    const EX = O.expiries.filter((e) => e.call + e.put > 0), U = O.underlying;
+    const NS = "http://www.w3.org/2000/svg";
+    const sv = (tag, a, parent) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e; };
+    const btc = (v) => Math.round(v).toLocaleString("en-US");
+    const usd = (v) => v == null ? "–" : "$" + Math.round(v).toLocaleString("en-US");
+    const today = Date.parse(O.time.slice(0, 10) + "T00:00:00Z");
+    const dleft = (e) => Math.round((Date.parse(e + "T08:00:00Z") - today) / 86400000);
+    $("optTime").textContent = "· " + O.time + " 기준";
+    const C = EX.reduce((s, e) => s + e.call, 0), Pt = EX.reduce((s, e) => s + e.put, 0);
+    const CV = EX.reduce((s, e) => s + e.cvol, 0), PV = EX.reduce((s, e) => s + e.pvol, 0);
+    const big = EX.reduce((a, e) => (e.call + e.put > a.call + a.put ? e : a));
+    const dv = S.dvol ? S.dvol[lastIdx("dvol")] : null;
+    const tiles = [["기초자산 가격", usd(U), "Deribit 지수"], ["풋/콜 비율 (미결제약정)", (Pt / C).toFixed(2), Pt > C ? "풋이 더 많음" : "콜이 더 많음"],
+      ["풋/콜 비율 (24시간 거래량)", CV ? (PV / CV).toFixed(2) : "–", "오늘 심리"], ["DVOL (예상 변동성)", dv == null ? "–" : dv.toFixed(1), dv == null ? "" : `과거 ${Math.round(percentile("dvol", dv))}% 위치`],
+      ["콜 / 풋 미결제약정", `${btc(C)} / ${btc(Pt)}`, "BTC"], ["가장 큰 만기", big.exp, `${btc(big.call + big.put)} BTC · 맥스 페인 ${usd(big.maxpain)}`]];
+    const tb = $("optTiles"); tiles.forEach(([l, v, p]) => { const d = el("div", { class: "tile" }); d.style.cursor = "default";
+      d.appendChild(el("div", { class: "l" }, l)); d.appendChild(el("div", { class: "v" }, v)); d.appendChild(el("div", { class: "p" }, p)); tb.appendChild(d); });
+
+    // 기간별 합계 표
+    const BK = [["1주 이내", 7], ["1개월 이내", 31], ["3개월 이내", 92], ["6개월 이내", 183], ["6개월 넘게", Infinity]];
+    const t = $("optBuckets"), hr = el("tr");
+    ["만기까지", "만기 수", "콜 (BTC)", "풋 (BTC)", "합계", "전체 중", "풋/콜"].forEach((x) => hr.appendChild(el("th", null, x)));
+    const th = el("thead"); th.appendChild(hr); t.appendChild(th); const body = el("tbody"); let prev = -Infinity;
+    BK.forEach(([n, d]) => { const es = EX.filter((e) => dleft(e.exp) > prev && dleft(e.exp) <= d); prev = d;
+      const c = es.reduce((s, e) => s + e.call, 0), p = es.reduce((s, e) => s + e.put, 0); const tr = el("tr");
+      [n, es.length, btc(c), btc(p), btc(c + p), ((c + p) / (C + Pt) * 100).toFixed(1) + "%", c ? (p / c).toFixed(2) : "–"].forEach((x, j) => { const td = el("td", null, x); if (!j) td.style.textAlign = "left"; tr.appendChild(td); });
+      body.appendChild(tr); });
+    t.appendChild(body);
+
+    // 막대 차트 (콜·풋 나란히)
+    function bars(svg, items, opts) {
+      const W = svg.parentNode.clientWidth || 800, H = opts.h || 280, PL = 64, PR = 16, PT = 14, PB = opts.pb || 46;
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H); svg.textContent = "";
+      const mx = Math.max(1, ...items.map((it) => Math.max(it.c, it.p)));
+      const tk = niceTicks(0, mx, 4), top = tk[tk.length - 1] < mx ? mx : tk[tk.length - 1];
+      const y = (v) => PT + (1 - v / top) * (H - PT - PB), bw = (W - PL - PR) / items.length, g = sv("g", {}, svg);
+      tk.forEach((v) => { sv("line", { x1: PL, x2: W - PR, y1: y(v), y2: y(v), stroke: "var(--grid)" }, g);
+        const tx = sv("text", { x: PL - 6, y: y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--muted)" }, g); tx.textContent = v >= 1000 ? nfEnC.format(v) : v; });
+      const every = Math.max(1, Math.ceil(items.length / Math.floor((W - PL - PR) / (opts.labelW || 70))));
+      items.forEach((it, i) => { const x0 = PL + i * bw, w = Math.max(1, bw * 0.38);
+        sv("rect", { x: x0 + bw * 0.1, y: y(it.c), width: w, height: y(0) - y(it.c), fill: "var(--hit-strong)" }, g);
+        sv("rect", { x: x0 + bw * 0.1 + w, y: y(it.p), width: w, height: y(0) - y(it.p), fill: "var(--up)" }, g);
+        if (i % every === 0) { const tx = sv("text", { x: x0 + bw / 2, y: H - PB + 16, "text-anchor": "middle", "font-size": 11, fill: "var(--ink-2)" }, g); tx.textContent = it.label;
+          if (it.sub) { const t2 = sv("text", { x: x0 + bw / 2, y: H - PB + 30, "text-anchor": "middle", "font-size": 10, fill: "var(--muted)" }, g); t2.textContent = it.sub; } }
+        const hit = sv("rect", { x: x0, y: PT, width: bw, height: H - PT - PB, fill: "transparent" }, g);
+        hit.addEventListener("pointermove", () => { const tip = $("optTip"); tip.innerHTML = it.tip; tip.style.display = "block";
+          const card = $("optCard").getBoundingClientRect(), r = svg.getBoundingClientRect();
+          tip.style.left = Math.min(r.left - card.left + (x0 + bw) / W * r.width + 8, card.width - 200) + "px"; tip.style.top = (r.top - card.top + 10) + "px"; });
+        hit.addEventListener("pointerleave", () => { $("optTip").style.display = "none"; }); });
+      (opts.lines || []).forEach(([v, color, dash, label]) => { const xi = opts.xOf(v); if (xi == null) return;
+        sv("line", { x1: xi, x2: xi, y1: PT, y2: H - PB, stroke: color, "stroke-width": 1.5, "stroke-dasharray": dash || "" }, g);
+        const tx = sv("text", { x: xi + 4, y: PT + 10, "font-size": 11, fill: color }, g); tx.textContent = label; });
+      return { PL, bw };
+    }
+    const mlab = (e) => e.slice(2, 4) + "." + e.slice(5, 7) + "." + e.slice(8, 10);
+    function drawExp() {
+      bars($("o1"), EX.map((e) => ({ c: e.call, p: e.put, label: mlab(e.exp), sub: "D-" + Math.max(0, dleft(e.exp)),
+        tip: `<b>${e.exp} 만기</b> (D-${Math.max(0, dleft(e.exp))})<br>콜 ${btc(e.call)} BTC · 풋 ${btc(e.put)} BTC<br>풋/콜 ${e.call ? (e.put / e.call).toFixed(2) : "–"} · 맥스 페인 ${usd(e.maxpain)}` })), { labelW: 64 });
+    }
+    const es = $("optExp"); EX.forEach((e) => es.appendChild(el("option", { value: e.exp }, `${e.exp} (D-${Math.max(0, dleft(e.exp))}, ${btc(e.call + e.put)} BTC)`)));
+    es.value = big.exp;
+    function drawStrikes() {
+      const e = EX.find((x) => x.exp === es.value) || big;
+      let ks = e.strikes.filter((k) => k[1] + k[2] > 0);
+      if (!$("optAllK").checked) ks = ks.filter((k) => k[0] >= U * 0.5 && k[0] <= U * 2);
+      const xOf = (v) => { if (!ks.length || v == null) return null; let i = 0; while (i < ks.length - 1 && ks[i + 1][0] <= v) i++;
+        const a = ks[i][0], b = ks[Math.min(i + 1, ks.length - 1)][0], f = b > a ? Math.min(1, Math.max(0, (v - a) / (b - a))) : 0; return L.PL + (i + 0.5 + f) * L.bw; };
+      let L = { PL: 64, bw: 1 };
+      L = bars($("o2"), ks.map((k) => ({ c: k[1], p: k[2], label: k[0] >= 1000 ? "$" + (k[0] / 1000) + "K" : "$" + k[0],
+        tip: `<b>행사가 ${usd(k[0])}</b> (${e.exp} 만기)<br>콜 ${btc(k[1])} BTC · 풋 ${btc(k[2])} BTC` })), { h: 300, pb: 30, labelW: 52,
+        lines: [[U, "var(--price)", "", "현재 " + usd(U)], [e.maxpain, "var(--ink)", "4 3", "맥스 페인 " + usd(e.maxpain)]], xOf: (v) => xOf(v) });
+      // xOf가 L을 쓰므로 한 번 더 그려 선 위치를 맞춤
+      bars($("o2"), ks.map((k) => ({ c: k[1], p: k[2], label: k[0] >= 1000 ? "$" + (k[0] / 1000) + "K" : "$" + k[0],
+        tip: `<b>행사가 ${usd(k[0])}</b> (${e.exp} 만기)<br>콜 ${btc(k[1])} BTC · 풋 ${btc(k[2])} BTC` })), { h: 300, pb: 30, labelW: 52,
+        lines: [[U, "var(--price)", "", "현재 " + usd(U)], [e.maxpain, "var(--ink)", "4 3", "맥스 페인 " + usd(e.maxpain)]], xOf: (v) => xOf(v) });
+    }
+    es.addEventListener("change", drawStrikes); $("optAllK").addEventListener("change", drawStrikes);
+    const draw = () => { drawExp(); drawStrikes(); };
+    let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(draw, 150); });
+    draw();
   })();
 
   function update() { compute(); renderResults(); renderCharts(); renderEpisodes(); if (bearRender) bearRender(); save(); }
