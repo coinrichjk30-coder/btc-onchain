@@ -5,7 +5,7 @@ name: collect
 
 on:
   schedule:
-    - cron: "0 0 * * *"    # 매일 09:00 (한국 시간 = UTC 00:00)
+    - cron: "7 0 * * *"    # 매일 09:07 (한국 시간) — 정각은 GitHub가 붐벼 늦어지기 쉬워 7분으로. 그래도 몇 시간 늦을 수 있음
   workflow_dispatch: {}      # Actions 탭에서 'Run workflow'로 바로 실행
 
 permissions:
