@@ -61,5 +61,20 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+      # 배포: 올린 파일을 GitHub가 바로 못 찾는 경우가 있어("No artifacts named github-pages", 2026-12-07 하루 2번) 기다렸다가 2번 더 시도
       - id: deploy
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: 배포 재시도 전 대기
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 60
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: 배포 재시도 전 대기 (2)
+        if: steps.deploy.outcome == 'failure' && steps.deploy2.outcome == 'failure'
+        run: sleep 120
+      - id: deploy3
+        if: steps.deploy.outcome == 'failure' && steps.deploy2.outcome == 'failure'
         uses: actions/deploy-pages@v4
