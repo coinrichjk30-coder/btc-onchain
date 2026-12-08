@@ -1,0 +1,811 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>미국 시장 노트 — 경험칙 검증</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
+  --price: #2a78d6; --metric: #eb6834; --metric2: #7a5bd6; --hit: rgba(27,175,122,0.16); --hit-strong: #1baf7a;
+  --rec: rgba(11,11,11,0.07); --up: #c62f2f; --down: #2a64c6; --wash: rgba(11,11,11,0.04); --accent: #2a78d6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+    --price: #3987e5; --metric: #d95926; --metric2: #9d84ec; --hit: rgba(25,158,112,0.22); --hit-strong: #199e70;
+    --rec: rgba(255,255,255,0.07); --up: #ef6b6b; --down: #5b9cf0; --wash: rgba(255,255,255,0.05); --accent: #3987e5;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 20px 16px 60px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 16px; }
+h1 { font-size: 20px; margin: 0; } h1 a { color: inherit; text-decoration: none; }
+h2 { font-size: 15px; margin: 0 0 10px; }
+.sub { color: var(--ink-2); font-size: 13px; }
+nav a { color: var(--ink-2); text-decoration: none; margin-right: 12px; font-size: 14px; }
+nav a.on { color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--accent); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+label.inl { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-2); font-size: 13px; }
+select, input[type=date] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 5px 8px; }
+button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover { background: var(--wash); }
+button.chip { border-radius: 999px; font-size: 13px; padding: 4px 10px; }
+button.chip.on { border-color: var(--accent); background: var(--wash); font-weight: 600; }
+button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; }
+.side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 4px 4px 12px 0; }
+.side a { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; color: var(--ink-2); text-decoration: none; font-size: 14px; }
+.side a:hover { background: var(--wash); color: var(--ink); }
+.side a.on { background: var(--wash); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.side a .n { color: var(--muted); font-size: 12px; font-weight: 400; }
+.side .subl { margin: 2px 0 8px 10px; border-left: 1px solid var(--grid); }
+.side .subl a { font-size: 13px; padding: 5px 10px; border-radius: 0 6px 6px 0; }
+.side .subl a.on { box-shadow: inset 2px 0 0 var(--accent); color: var(--accent); }
+.homehead { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 12px; } .homehead h2 { font-size: 18px; margin: 0; }
+.sechead { font-weight: 600; font-size: 15px; margin: 22px 0 10px; display: flex; gap: 10px; align-items: baseline; }
+.sechead:first-child { margin-top: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+.ccard { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; color: inherit; text-decoration: none; transition: border-color .12s, transform .12s; }
+.ccard:hover { border-color: var(--accent); transform: translateY(-2px); }
+.ccard .pv { height: 110px; background: var(--wash); border-bottom: 1px solid var(--border); }
+.ccard .pv svg { display: block; width: 100%; height: 100%; }
+.ccard .bd { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.ccard .tt { font-weight: 600; font-size: 14px; line-height: 1.35; }
+.ccard .ds { color: var(--ink-2); font-size: 12px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ccard .ft { margin-top: auto; padding-top: 4px; display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ccard .ft b { color: var(--ink); font-weight: 600; }
+.stars { color: #d9a514; letter-spacing: 1px; font-size: 12px; }
+.badge { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--axis); color: var(--ink-2); white-space: nowrap; }
+.badge.on { border-color: var(--hit-strong); color: var(--ink); background: var(--hit); }
+#nowBox { margin-bottom: 8px; }
+.nowtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.nt { background: var(--surface); border: 1px solid var(--hit-strong); border-radius: 10px; padding: 10px 12px; text-decoration: none; color: inherit; }
+.nt:hover { background: var(--wash); }
+.nt .l { color: var(--ink-2); font-size: 12px; } .nt .v { font-weight: 600; font-size: 15px; margin-top: 2px; } .nt .p { color: var(--muted); font-size: 12px; }
+.dhead { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; } .dhead h2 { font-size: 18px; margin: 0; }
+.dtitle { display: flex; flex-direction: column; } .crumb { color: var(--muted); font-size: 12px; }
+.crumb a { color: var(--muted); text-decoration: none; }
+.nowline { font-size: 15px; margin: 2px 0 10px; } .nowline b { font-variant-numeric: tabular-nums; }
+.viewbar { margin-bottom: 8px; justify-content: space-between; }
+.chartwrap { position: relative; }
+.chartwrap svg { display: block; width: 100%; touch-action: pan-y; cursor: crosshair; user-select: none; }
+svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
+.legend2 { display: inline-flex; gap: 14px; flex-wrap: wrap; color: var(--ink-2); font-size: 12px; margin: 2px 0 4px; }
+.legend2 span { display: inline-flex; align-items: center; gap: 6px; }
+.legend2 i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; }
+.legend2 i.box { height: 10px; width: 14px; border-radius: 2px; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.14); display: none; z-index: 5; min-width: 160px; }
+.tip .d { color: var(--ink-2); margin-bottom: 4px; } .tip .r { display: flex; align-items: center; gap: 6px; } .tip .r b { font-variant-numeric: tabular-nums; margin-left: auto; }
+.tip .k { display: inline-block; width: 12px; height: 2px; }
+.summary { font-size: 15px; margin: 4px 0 12px; line-height: 1.6; } .summary b { font-variant-numeric: tabular-nums; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13px; }
+th, td { padding: 6px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--grid); }
+th { color: var(--ink-2); font-weight: 500; font-size: 12px; }
+th:first-child, td:first-child { text-align: left; }
+thead tr.grp th { border-bottom: none; color: var(--ink); font-weight: 600; text-align: center; }
+td.sep, th.sep { border-left: 1px solid var(--grid); }
+.pos { color: var(--up); } .neg { color: var(--down); }
+.note { color: var(--muted); font-size: 12px; margin-top: 8px; line-height: 1.6; }
+.info h3 { font-size: 14px; margin: 14px 0 4px; } .info h3:first-child { margin-top: 0; }
+.info p { margin: 0; color: var(--ink-2); line-height: 1.7; }
+.missing li { color: var(--ink-2); margin-bottom: 4px; font-size: 13px; }
+@media (max-width: 820px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .side { position: static; max-height: none; display: flex; overflow-x: auto; gap: 4px; padding: 0 0 6px; }
+  .side a { white-space: nowrap; padding: 6px 10px; } .side .subl { display: none; }
+}
+</style>
+<script src="data/us.js"></script>
+</head>
+<body>
+<div class="wrap" id="app">
+  <header>
+    <h1><a href="#/">미국 시장 노트</a></h1>
+    <nav><a href="dashboard.html">BTC 조건 분석</a><a href="roi.html">BTC ROI</a><a href="us.html" class="on">미국 시장 경험칙</a></nav>
+    <span class="sub" id="updated"></span>
+  </header>
+  <div class="layout">
+    <aside class="side" id="side" aria-label="지표 분류"></aside>
+    <main id="main">
+      <div id="homeView">
+        <div class="homehead"><h2 id="homeTitle">전체 지표</h2><span class="sub" id="homeCount"></span></div>
+        <section id="nowBox"><div class="sechead">지금 켜져 있는 신호 <span class="sub">누르면 그 지표를 크게 봐요</span></div><div class="nowtiles" id="nowTiles"></div></section>
+        <div id="grid"></div>
+        <section id="missBox" class="card" style="margin-top:22px">
+          <h2>무료 데이터가 없어 뺀 지표</h2>
+          <ul class="missing">
+            <li>S&P 500 선행 PER(22배 기준) — 무료 장기 데이터가 없어 <b>실적 기준 PER</b>로 대신했어요.</li>
+            <li>200일선 위 종목 비율, 상승·하락 종목 누적선(A/D) — 무료 장기 데이터 없음. 대신 <b>동일가중÷시총가중(RSP/SPY)</b>로 쏠림을 봐요.</li>
+            <li>풋/콜 비율(CBOE 무료 자료 2019년 중단), AAII 개인투자자 설문(회원 전용), CNN 공포·탐욕 지수(공식 장기 자료 없음).</li>
+            <li>CFTC COT 투기 포지션, 공매도·대차 수수료, 시장 전체 내부자 매수 비율, 옵션 감마 노출 — 무료로 정리된 장기 시계열이 없어요.</li>
+            <li>ISM 제조업 지수 — FRED에서 빠져(유료) 넣지 못했어요.</li>
+            <li>하이일드 스프레드 — FRED가 최근 3년치만 줘서, 장기 판단은 <b>Baa 회사채−10년물 스프레드</b>로 대신했어요(차트에 하이일드도 같이 표시).</li>
+          </ul>
+        </section>
+      </div>
+
+      <div id="detailView" hidden>
+        <div class="dhead">
+          <button type="button" id="backBtn">← 목록으로</button>
+          <div class="dtitle"><span class="crumb" id="dCrumb"></span><h2 id="dTitle"></h2></div>
+        </div>
+        <div class="nowline" id="dNow"></div>
+
+        <section class="card">
+          <div class="row" style="justify-content:space-between">
+            <div class="row">
+              <label class="inl">신호 규칙 <select id="ruleSel"></select></label>
+              <label class="inl" title="그 뒤 어느 자산의 수익률을 볼지">수익률 볼 자산 <select id="targetSel"></select></label>
+              <label class="inl" title="신호가 꺼졌다가 이 일수 안에 다시 켜지면 같은 사례로 봐요">구간 구분 <select id="gapSel">
+                <option value="14">14일</option><option value="30">30일</option><option value="60" selected>60일</option><option value="90">90일</option><option value="180">180일</option></select></label>
+            </div>
+            <label class="inl"><input type="checkbox" id="recChk" checked> 경기침체 음영</label>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="row viewbar">
+            <div class="row" id="periodBtns"></div>
+            <div class="row">
+              <span class="sub" id="rangeLbl"></span>
+              <span class="sub">차트 높이</span><span class="row" id="hBtns"></span>
+            </div>
+          </div>
+          <div class="legend2" id="legend"></div>
+          <div class="chartwrap" id="chartWrap"><svg id="chart" tabindex="0" aria-label="자산 가격과 지표 차트"></svg><div class="tip" id="tip"></div></div>
+          <p class="note">드래그하면 그 구간을 확대하고, 더블클릭하면 전체로 돌아가요. <b>분석 기간 = 차트에 보이는 기간</b>이에요(아래 표도 같이 바뀌어요). 보유 기간 수익률은 기간 끝을 넘어서도 실제 이후 가격으로 계산해요.</p>
+        </section>
+
+        <section class="card">
+          <h2 id="resH">신호 뒤 수익률</h2>
+          <div class="summary" id="summary"></div>
+          <div class="tablewrap"><table id="resTbl"></table></div>
+          <div class="tablewrap" id="evWrap" style="margin-top:12px"><table id="evTbl"></table></div>
+          <p class="note"><b>사례(구간 첫날)</b>: 신호가 켜진 독립된 구간마다 첫날 하루만 샀다고 가정 → 실제 사례 수. <b>충족일 전체</b>: 신호가 켜진 모든 날 — 연속된 날을 반복해 세서 표본이 부풀려져 있어요. <b>기준선</b>: 같은 기간 아무 날에나 샀을 때. 이것보다 나아야 의미가 있어요. 과거 통계일 뿐 미래를 보장하지 않아요.</p>
+        </section>
+
+        <section class="card" id="extraCard" hidden><h2 id="extraH"></h2><div class="tablewrap" id="extraBody"></div></section>
+
+        <section class="card">
+          <h2>사례 목록 <span class="sub" id="caseCnt"></span></h2>
+          <div class="tablewrap"><table id="caseTbl"></table></div>
+        </section>
+
+        <section class="card info" id="info"></section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+const RAW = (window.US_DATA || {}).series || {};
+const DAY = 86400000;
+const G0 = Date.UTC(1928, 0, 1) / DAY;            // 전체 날짜 축 시작(일 번호)
+const dayNum = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DAY;
+let GN = 0;                                        // 날짜 축 길이
+for (const s of Object.values(RAW)) {
+  let last = s.pts ? dayNum(s.pts[s.pts.length - 1][0]) : dayNum(s.start) + s.v.length - 1;
+  if (!s.pts) { let k = s.v.length - 1; while (k > 0 && s.v[k] == null) k--; last = dayNum(s.start) + k; }
+  GN = Math.max(GN, last - G0 + 1);
+}
+const isoOf = (i) => new Date((G0 + i) * DAY).toISOString().slice(0, 10);
+const NaNarr = () => new Float64Array(GN).fill(NaN);
+
+// ---------- 시리즈를 전체 날짜 축(하루 간격)으로 펼치기: 빈 날은 직전 값으로 채움
+const cache = {}, obsCache = {};
+function S(key) {
+  if (cache[key]) return cache[key];
+  const s = RAW[key], a = NaNarr(), ob = new Uint8Array(GN);
+  if (s) {
+    if (s.pts) {
+      for (let k = 0; k < s.pts.length; k++) {
+        const i0 = dayNum(s.pts[k][0]) - G0, i1 = k + 1 < s.pts.length ? dayNum(s.pts[k + 1][0]) - G0 : GN;
+        for (let i = Math.max(0, i0); i < Math.min(GN, i1); i++) a[i] = s.pts[k][1];
+        if (i0 >= 0 && i0 < GN) ob[i0] = 1;
+      }
+    } else {
+      const o = dayNum(s.start) - G0; let last = NaN, lastI = -1;
+      for (let k = 0; k < s.v.length; k++) {
+        const i = o + k; if (i < 0 || i >= GN) continue;
+        if (s.v[k] != null) { last = s.v[k]; lastI = i; ob[i] = 1; }
+        if (lastI >= 0 && i - lastI <= 10) a[i] = last;   // 10일 넘게 비면 끊김
+      }
+      // 마지막 관측 뒤로는 오늘까지 채움(주말·휴일)
+      for (let i = lastI + 1; i < GN && i - lastI <= 6; i++) a[i] = last;
+    }
+  }
+  obsCache[key] = ob;
+  return (cache[key] = a);
+}
+const OBS = (key) => (S(key), obsCache[key]);
+const map2 = (a, b, f) => { const o = NaNarr(); for (let i = 0; i < GN; i++) o[i] = f(a[i], b[i]); return o; };
+const ratio = (a, b) => map2(S(a), S(b), (x, y) => x / y);
+const lagArr = (a, n) => { const o = NaNarr(); for (let i = n; i < GN; i++) o[i] = a[i - n]; return o; };
+const chgPct = (a, n) => { const o = NaNarr(); for (let i = n; i < GN; i++) o[i] = (a[i] / a[i - n] - 1) * 100; return o; };
+const chgAbs = (a, n) => { const o = NaNarr(); for (let i = n; i < GN; i++) o[i] = a[i] - a[i - n]; return o; };
+function rollExt(a, n, isMax) {          // 지난 n일(오늘 포함) 최솟값/최댓값
+  const o = NaNarr(), dq = [];
+  for (let i = 0; i < GN; i++) {
+    if (!isNaN(a[i])) { while (dq.length && (isMax ? a[dq[dq.length - 1]] <= a[i] : a[dq[dq.length - 1]] >= a[i])) dq.pop(); dq.push(i); }
+    while (dq.length && dq[0] <= i - n) dq.shift();
+    if (dq.length && !isNaN(a[i])) o[i] = a[dq[0]];
+  }
+  return o;
+}
+const index100 = (a) => { const o = NaNarr(); let b = NaN; for (let i = 0; i < GN; i++) { if (isNaN(b) && !isNaN(a[i])) b = a[i]; o[i] = a[i] / b * 100; } return o; };
+const sig = (f) => { const o = new Uint8Array(GN); for (let i = 0; i < GN; i++) o[i] = f(i) ? 1 : 0; return o; };
+
+// ---------- 파생 지표
+const memo = {};
+const M = (name, f) => memo[name] || (memo[name] = f());
+const fed = () => M("fed", () => map2(S("fed_u"), S("fed_t"), (u, t) => isNaN(u) ? t : u));
+const netliq = () => M("netliq", () => { const w = S("walcl"), t = S("tga"), r = S("rrp"), o = NaNarr();
+  for (let i = 0; i < GN; i++) o[i] = (w[i] - t[i] - (isNaN(r[i]) ? 0 : r[i])) / 1e6; return o; });
+
+// ---------- 수익률 볼 자산
+const TARGETS = [["spx", "S&P 500"], ["ixic", "나스닥 종합"], ["qqq", "나스닥100(QQQ)"], ["soxx", "반도체(SOXX)"], ["iwm", "러셀2000(IWM)"], ["gold", "금"], ["tlt", "미국채 20년+(TLT)"]];
+const tName = (k) => (TARGETS.find((t) => t[0] === k) || [k, k])[1];
+
+// ---------- 카드 정의
+// metric: 아래 차트 선들 [{f, name, unit, dec, right?}] (첫 번째가 대표값), refs: 기준선, rules: 신호 규칙
+const CATS = [["val", "밸류에이션"], ["rates", "금리·채권"], ["credit", "신용"], ["macro", "달러·원자재·유동성"], ["sent", "심리·변동성"], ["breadth", "시장 내부"], ["econ", "경기"], ["cycle", "사이클"]];
+const L = (f, name, unit, dec, extra) => Object.assign({ f, name, unit, dec }, extra || {});
+const CARDS = [
+  { id: "cape", cat: "val", stars: 3, title: "쉴러 PER(CAPE) 30 이상이면 장기 수익률이 낮다",
+    desc: "물가를 반영한 10년 평균 이익 대비 주가. 30 위는 1929·2000·2021년 같은 고평가 국면.",
+    metric: [L(() => S("cape"), "CAPE", "배", 1)], refs: [30, 15], target: "spx", horizons: [365, 1095, 1825, 3650],
+    rules: [["CAPE 30 이상", (m) => sig((i) => m[0][i] >= 30)], ["CAPE 35 이상", (m) => sig((i) => m[0][i] >= 35)], ["CAPE 15 이하(저평가)", (m) => sig((i) => m[0][i] <= 15)]],
+    how: "단기 타이밍 지표가 아니에요. 1·3년 수익률은 들쭉날쭉하고, 5·10년 수익률에서 차이가 뚜렷해요. 2010년대 이후로는 기준선 자체가 올라가(평균 25 안팎) 30을 넘는 기간이 길어졌어요.",
+    src: "쉴러 교수 데이터(datasets/s-and-p-500 깃허브 사본, 월간 1881~). 그달 값은 다음 달에 알 수 있다고 보고 30일 늦춰 반영." },
+  { id: "buffett", cat: "val", stars: 2, title: "버핏 지표(시가총액÷GDP)가 높으면 고평가",
+    desc: "주식시장 크기를 경제 규모와 비교. 버핏이 '가장 좋은 단일 밸류에이션 지표'라고 한 비율.",
+    metric: [L(() => S("buffett"), "버핏 지표", "%", 0)], refs: [150, 75], target: "spx", horizons: [365, 1095, 1825, 3650],
+    rules: [["150% 이상", (m) => sig((i) => m[0][i] >= 150)], ["200% 이상", (m) => sig((i) => m[0][i] >= 200)], ["75% 이하(저평가)", (m) => sig((i) => m[0][i] <= 75)]],
+    how: "흔히 쓰는 윌셔5000÷GDP 대신 연준 자금순환표의 비금융기업 주식 시가총액을 써서 숫자 수준이 조금 달라요. 기준선(150%)은 이 데이터 기준으로 정했어요. 분기 자료라 발표까지 약 5개월 늦어요.",
+    src: "FRED NCBEILQ027S(비금융기업 주식 시가총액) ÷ GDP, 분기 1945~. 발표 지연 166일 반영." },
+  { id: "pe", cat: "val", stars: 2, title: "S&P 500 PER이 높으면 비싸다 (선행 PER 대신 실적 기준)",
+    desc: "주가 ÷ 최근 12개월 이익. 원래 경험칙은 선행 PER 22배인데, 무료 장기 자료가 없어 실적 기준으로 봐요.",
+    metric: [L(() => S("pe"), "PER", "배", 1)], refs: [25, 12], target: "spx", horizons: [365, 1095, 1825],
+    rules: [["PER 25 이상", (m) => sig((i) => m[0][i] >= 25)], ["PER 12 이하", (m) => sig((i) => m[0][i] <= 12)]],
+    how: "경기침체로 이익이 급감하면 PER이 일시적으로 치솟아요(2009년 100배 넘음). 이때는 '비싸서'가 아니라 이익이 바닥이라 높은 것이라 오히려 매수 기회였어요. CAPE와 같이 보세요.",
+    src: "쉴러 교수 데이터의 S&P 500 가격÷이익(월간). 이익 발표 지연 90일 반영." },
+  { id: "erp", cat: "val", stars: 2, title: "주식위험프리미엄(이익수익률−10년물)이 낮으면 주식 매력이 떨어진다",
+    desc: "주식 이익수익률(1/PER)에서 10년물 국채금리를 뺀 값. 채권 대비 주식이 얼마나 싼지('Fed 모델').",
+    metric: [L(() => M("erp", () => map2(S("ey"), S("dgs10"), (e, y) => e - y)), "위험프리미엄", "%p", 2)], refs: [0, 3], target: "spx", horizons: [365, 1095, 1825],
+    rules: [["−1%p 이하(채권이 더 매력)", (m) => sig((i) => m[0][i] <= -1)], ["0%p 이하", (m) => sig((i) => m[0][i] <= 0)], ["+3%p 이상(주식이 쌈)", (m) => sig((i) => m[0][i] >= 3)]],
+    how: "1980~90년대처럼 금리가 높았던 시절엔 마이너스가 흔했는데도 주가는 올랐어요. 절대 수준보다 '최근 몇 년 대비 얼마나 낮아졌나'로 보는 편이 나아요.",
+    src: "쉴러 데이터 이익수익률(발표 지연 90일) − FRED DGS10(10년물, 1962~)." },
+
+  { id: "curve", cat: "rates", stars: 3, title: "장단기 금리차가 역전되면 12~24개월 안에 경기침체",
+    desc: "10년물−2년물, 10년물−3개월물 금리차. 역전(0 아래)은 가장 유명한 침체 신호.",
+    metric: [L(() => S("t10y2y"), "10년−2년", "%p", 2), L(() => S("t10y3m"), "10년−3개월", "%p", 2, { color: "var(--metric2)" })], refs: [0], target: "spx", events: ["rec24"],
+    rules: [["10년−2년 역전(0 미만)", (m) => sig((i) => m[0][i] < 0)], ["10년−3개월 역전(0 미만)", (m) => sig((i) => m[1][i] < 0)],
+      ["역전 끝나고 다시 벌어짐(10년−2년)", (m) => M("curve_re", () => { const mn = rollExt(m[0], 365, false); return sig((i) => m[0][i] > 0.1 && mn[i] < 0); })]],
+    how: "역전 자체보다 '역전이 끝나고 다시 벌어질 때' 실제 침체와 주가 하락이 오는 경우가 많았어요. 2022~2024년 역전은 역사상 가장 길었지만 침체로 바로 이어지지 않아 신호가 늦거나 빗나갔다는 평가가 많아요.",
+    src: "FRED T10Y2Y(1976~), T10Y3M(1982~), 경기침체 음영은 NBER(USREC)." },
+  { id: "twofed", cat: "rates", stars: 3, title: "2년물 금리가 기준금리보다 크게 낮으면 금리 인하가 임박",
+    desc: "2년물은 시장이 예상하는 앞으로 2년 기준금리 평균. 기준금리보다 0.5%p 넘게 낮으면 인하를 예상한다는 뜻.",
+    metric: [L(() => M("twofed", () => map2(S("dgs2"), fed(), (a, b) => a - b)), "2년물 − 기준금리", "%p", 2)], refs: [0, -0.5, 0.5], target: "spx", events: ["cut6", "hike6"],
+    rules: [["2년물이 기준금리보다 0.5%p 이상 낮음", (m) => sig((i) => m[0][i] <= -0.5)], ["2년물이 기준금리보다 0.5%p 이상 높음", (m) => sig((i) => m[0][i] >= 0.5)]],
+    how: "아래 표의 '6개월 안 금리 인하' 확률로 신호가 얼마나 잘 맞았는지 볼 수 있어요. 주가 방향은 인하가 침체 때문인지 아닌지에 따라 갈려요.",
+    src: "FRED DGS2(1976~), 기준금리 DFEDTARU(2008-12~, 목표 범위 상단)·DFEDTAR(1982~2008)." },
+  { id: "y10jump", cat: "rates", stars: 2, title: "10년물 금리가 빠르게 오르면 성장주·나스닥이 약하다",
+    desc: "10년물 금리의 3개월 변화. 미래 이익의 할인율이 오르면 성장주 가치가 깎인다는 논리.",
+    metric: [L(() => M("y10c", () => chgAbs(S("dgs10"), 91)), "10년물 3개월 변화", "%p", 2), L(() => S("dgs10"), "10년물 금리(오른쪽)", "%", 2, { right: true, color: "var(--metric2)" })], refs: [0.75, 0], target: "ixic",
+    rules: [["3개월 +0.75%p 이상", (m) => sig((i) => m[0][i] >= 0.75)], ["3개월 +1%p 이상", (m) => sig((i) => m[0][i] >= 1)], ["3개월 −0.75%p 이하(급락)", (m) => sig((i) => m[0][i] <= -0.75)]],
+    how: "금리가 '경기가 좋아서' 오를 때와 '물가·재정 걱정으로' 오를 때 주식 반응이 달라요. 금리 급락은 경기 불안 신호일 때가 많아요.",
+    src: "FRED DGS10(1962~). 수익률은 나스닥 종합(야후 ^IXIC, 1971~)이 기본." },
+  { id: "real", cat: "rates", stars: 2, title: "실질금리가 오르면 금과 성장주가 약하다",
+    desc: "물가연동국채(TIPS) 10년 금리 = 물가를 뺀 실질 금리. 이자 없는 금, 먼 미래 이익의 성장주에 불리.",
+    metric: [L(() => S("dfii10"), "10년 실질금리", "%", 2), L(() => M("realc", () => chgAbs(S("dfii10"), 91)), "3개월 변화(오른쪽)", "%p", 2, { right: true, color: "var(--metric2)" })], refs: [0], target: "gold",
+    rules: [["실질금리 3개월 +0.5%p 이상", (m) => sig((i) => m[1][i] >= 0.5)], ["실질금리 3개월 −0.5%p 이하", (m) => sig((i) => m[1][i] <= -0.5)]],
+    how: "2022년 이후 중앙은행 금 매입이 늘면서 금과 실질금리의 관계가 크게 약해졌어요. 수익률 볼 자산을 나스닥으로 바꿔 보세요.",
+    src: "FRED DFII10(2003~), 금 선물(야후 GC=F, 2000~)." },
+  { id: "move", cat: "rates", stars: 2, title: "채권 변동성(MOVE)이 급등하면 주식 변동성이 뒤따른다",
+    desc: "미국 국채 옵션의 내재 변동성 = 채권판 VIX. 채권 시장 스트레스가 먼저 나타난다는 경험칙.",
+    metric: [L(() => S("move"), "MOVE", "", 0)], refs: [120, 80], target: "spx",
+    rules: [["MOVE 120 이상", (m) => sig((i) => m[0][i] >= 120)], ["MOVE 150 이상", (m) => sig((i) => m[0][i] >= 150)]],
+    how: "2022년처럼 금리가 크게 움직인 해에는 120 위에 오래 머물렀어요. 급등한 '순간'과 높은 수준이 '이어지는 것'은 의미가 달라요.",
+    src: "야후 파이낸스 ^MOVE(2002~)." },
+
+  { id: "creditturn", cat: "credit", stars: 3, title: "신용 스프레드가 바닥에서 올라오기 시작하면 주식 고점이 가깝다",
+    desc: "회사채가 국채보다 얼마나 더 이자를 받는지. 바닥에서 벌어지기 시작하면 위험 회피가 시작된 것.",
+    metric: [L(() => S("baa10y"), "Baa 회사채 − 10년물", "%p", 2), L(() => S("hy"), "하이일드 스프레드(최근 3년)", "%p", 2, { color: "var(--metric2)" })], refs: [], target: "spx", events: ["rec24"],
+    rules: [["1년 최저치보다 +0.5%p 이상 벌어짐", (m) => M("ct05", () => { const mn = rollExt(m[0], 365, false); return sig((i) => m[0][i] - mn[i] >= 0.5); })],
+      ["1년 최저치보다 +0.75%p 이상 벌어짐", (m) => M("ct075", () => { const mn = rollExt(m[0], 365, false); return sig((i) => m[0][i] - mn[i] >= 0.75); })]],
+    how: "원래 경험칙은 하이일드 스프레드인데, FRED가 최근 3년치만 줘서 1986년부터 있는 Baa 회사채 스프레드로 판단해요. Baa는 투자등급이라 하이일드보다 움직임이 작아요(기준도 작게 잡음).",
+    src: "FRED BAA10Y(1986~), BAMLH0A0HYM2(하이일드, 최근 3년)." },
+  { id: "creditpeak", cat: "credit", stars: 2, title: "신용 스프레드가 고점을 찍고 좁혀지면 주식 바닥 통과",
+    desc: "위기 때 크게 벌어진 스프레드가 꺾여 내려오기 시작하는 시점.",
+    metric: [L(() => S("baa10y"), "Baa 회사채 − 10년물", "%p", 2)], refs: [3], target: "spx",
+    rules: [["6개월 고점(3%p 이상)에서 0.75%p 이상 축소", (m) => M("cp", () => { const mx = rollExt(m[0], 182, true); return sig((i) => mx[i] >= 3 && mx[i] - m[0][i] >= 0.75); })],
+      ["6개월 고점(2.5%p 이상)에서 0.5%p 이상 축소", (m) => M("cp2", () => { const mx = rollExt(m[0], 182, true); return sig((i) => mx[i] >= 2.5 && mx[i] - m[0][i] >= 0.5); })]],
+    how: "2009년 3월, 2020년 4월처럼 큰 위기 뒤의 바닥 근처에서 신호가 나왔어요. 위기가 작으면 신호가 거의 안 나와요.",
+    src: "FRED BAA10Y(1986~)." },
+  { id: "hygdiv", cat: "credit", stars: 2, title: "하이일드 채권(HYG)이 주식을 못 따라가면 주식이 뒤따라 빠진다",
+    desc: "주식은 고점 근처인데 하이일드 채권이 상대적으로 약해지는 다이버전스. 채권 투자자가 먼저 반응한다는 가정.",
+    metric: [L(() => M("hygspy", () => index100(ratio("hyg", "spy"))), "HYG ÷ SPY (분배금 반영, 시작=100)", "", 1)], refs: [], target: "spx",
+    rules: [["SPY 52주 고점 3% 이내 & HYG/SPY 3개월 −3% 이하", (m) => M("hd", () => { const sp = S("spy"), mx = rollExt(sp, 365, true), c = chgPct(m[0], 91); return sig((i) => sp[i] >= mx[i] * 0.97 && c[i] <= -3); })]],
+    how: "하이일드 채권은 원래 주식보다 덜 오르므로 비율은 장기적으로 내려가요. 중요한 건 '짧은 기간에 얼마나 빨리 벌어지나'예요.",
+    src: "야후 파이낸스 HYG(2007~)·SPY, 분배금 반영 가격." },
+
+  { id: "dollar", cat: "macro", stars: 3, title: "달러가 강해지면 나스닥·신흥국·원자재가 약하다",
+    desc: "달러지수(DXY)의 6개월 변화. 강달러는 해외 매출 감소·글로벌 유동성 축소로 이어진다는 논리.",
+    metric: [L(() => S("dxy"), "달러지수", "", 1), L(() => M("dxyc", () => chgPct(S("dxy"), 182)), "6개월 변화(오른쪽)", "%", 1, { right: true, color: "var(--metric2)" })], refs: [], target: "ixic",
+    rules: [["달러 6개월 +5% 이상(강달러)", (m) => sig((i) => m[1][i] >= 5)], ["달러 6개월 −5% 이하(약달러)", (m) => sig((i) => m[1][i] <= -5)]],
+    how: "변화율끼리 상관이 가장 뚜렷한 관계 중 하나예요. 다만 강달러가 이미 많이 진행된 뒤(위기 정점)에는 오히려 주식 바닥과 겹친 적도 많아요.",
+    src: "야후 파이낸스 DX-Y.NYB(1971~)." },
+  { id: "netliq", cat: "macro", stars: 2, title: "연준 순유동성이 늘면 주가가 오른다",
+    desc: "연준 총자산 − 재무부 계좌(TGA) − 역레포. 시장에 실제로 풀린 돈을 근사한 값.",
+    metric: [L(netliq, "순유동성", "조 달러", 2), L(() => M("nlc", () => chgPct(netliq(), 365)), "1년 변화(오른쪽)", "%", 1, { right: true, color: "var(--metric2)" })], refs: [], target: "spx",
+    rules: [["1년 변화 0% 미만(축소)", (m) => sig((i) => m[1][i] < 0)], ["1년 변화 +10% 이상(확대)", (m) => sig((i) => m[1][i] >= 10)]],
+    how: "2020~2023년엔 S&P와 놀랍도록 잘 맞아 유명해졌지만, 둘 다 우상향하는 '수준'끼리 비교한 효과가 커요. 변화율로 보면 관계가 훨씬 약해요.",
+    src: "FRED WALCL·WTREGEN(2002~), RRPONTSYD." },
+  { id: "cugold", cat: "macro", stars: 2, title: "구리÷금 비율이 오르면 10년물 금리도 오른다",
+    desc: "경기에 민감한 구리와 안전자산 금의 비율 = 경기 낙관 지표. 군드라흐가 금리 예측에 쓰며 유명해짐.",
+    metric: [L(() => M("cug", () => ratio("copper", "gold").map((x) => x * 1000)), "구리÷금 ×1000", "", 2), L(() => S("dgs10"), "10년물 금리(오른쪽)", "%", 2, { right: true, color: "var(--metric2)" })], refs: [], target: "spx",
+    rules: [["비율 6개월 −15% 이하(경기 비관)", (m) => M("cug1", () => { const c = chgPct(m[0], 182); return sig((i) => c[i] <= -15); })], ["비율 6개월 +15% 이상(경기 낙관)", (m) => M("cug2", () => { const c = chgPct(m[0], 182); return sig((i) => c[i] >= 15); })]],
+    how: "두 선(비율과 10년물)이 같이 움직이는지 보는 게 핵심이에요. 2022년 이후엔 금이 중앙은행 매입으로 따로 오르며 관계가 깨졌어요. 수익률 볼 자산을 미국채(TLT)로 바꿔 보세요.",
+    src: "야후 파이낸스 구리(HG=F)·금(GC=F) 선물(2000~), FRED DGS10." },
+  { id: "oil", cat: "macro", stars: 2, title: "유가가 급등하면 6~12개월 뒤 소비 둔화와 침체",
+    desc: "WTI 유가의 1년 변화. 1973·1990·2008년 침체 전에 유가 급등이 있었어요.",
+    metric: [L(() => S("wti"), "WTI", "달러", 1), L(() => M("wtic", () => chgPct(S("wti"), 365)), "1년 변화(오른쪽)", "%", 0, { right: true, color: "var(--metric2)" })], refs: [], target: "spx", events: ["rec24"],
+    rules: [["1년 +50% 이상", (m) => sig((i) => m[1][i] >= 50)], ["1년 +80% 이상", (m) => sig((i) => m[1][i] >= 80)]],
+    how: "급락 뒤 반등(2009·2021년)도 1년 +50%로 잡혀요. 이건 경기 회복 신호라 의미가 반대예요. 사례 목록에서 직전 상황을 같이 보세요.",
+    src: "FRED DCOILWTICO(1986~)." },
+
+  { id: "vix", cat: "sent", stars: 2, title: "VIX가 30~40을 넘으면 단기 바닥권",
+    desc: "S&P 500 옵션의 30일 내재 변동성 = '공포 지수'. 공포가 극에 달할 때 사라는 역발상.",
+    metric: [L(() => S("vix"), "VIX", "", 1)], refs: [30, 20], target: "spx",
+    rules: [["VIX 30 이상", (m) => sig((i) => m[0][i] >= 30)], ["VIX 40 이상", (m) => sig((i) => m[0][i] >= 40)], ["VIX 12 이하(안도)", (m) => sig((i) => m[0][i] <= 12)]],
+    how: "VIX가 처음 30을 넘은 날 바로 바닥인 경우는 드물고, 2008년처럼 더 빠진 뒤 반등했어요. 1년 수익률은 좋아도 그 사이 최대 하락이 클 수 있어요.",
+    src: "야후 파이낸스 ^VIX(1990~)." },
+  { id: "vixterm", cat: "sent", stars: 3, title: "VIX 기간구조가 역전되면 패닉, 정상화되면 바닥",
+    desc: "VIX(1개월) ÷ VIX3M(3개월). 평소엔 1보다 작은데, 1을 넘으면 '당장'의 공포가 미래 공포보다 큰 패닉.",
+    metric: [L(() => M("vt", () => ratio("vix", "vix3m")), "VIX ÷ VIX3M", "배", 3)], refs: [1], target: "spx",
+    rules: [["역전(1 초과)", (m) => sig((i) => m[0][i] > 1)], ["역전 해소(30일 안에 1.05 넘었다가 0.95 아래로)", (m) => M("vt2", () => { const mx = rollExt(m[0], 30, true); return sig((i) => m[0][i] < 0.95 && mx[i] > 1.05); })]],
+    how: "역전 중에 사면 더 빠질 수 있고, 역전이 풀릴 때가 더 좋은 진입 시점이었는지 두 규칙을 바꿔 비교해 보세요.",
+    src: "야후 파이낸스 ^VIX, ^VIX3M(2006~)." },
+  { id: "umich", cat: "sent", stars: 2, title: "소비자심리가 극단적으로 낮으면 이후 1년 주식이 좋다",
+    desc: "미시간대 소비자심리지수. 사람들이 가장 비관적일 때가 역발상 매수 기회라는 경험칙.",
+    metric: [L(() => S("umcsent"), "소비자심리", "", 1)], refs: [60], target: "spx",
+    rules: [["60 이하", (m) => sig((i) => m[0][i] <= 60)], ["55 이하", (m) => sig((i) => m[0][i] <= 55)]],
+    how: "물가가 높을 때(1980년, 2022년) 심리가 바닥을 쳤어요. 2022년 6월 사상 최저(50) 무렵이 실제 주식 바닥과 가까웠어요.",
+    src: "FRED UMCSENT(월간 1978~, 1952년부터 분기). 발표 지연 28일 반영." },
+  { id: "margin", cat: "sent", stars: 2, title: "신용잔고 증가율이 정점을 찍으면 주가 고점 근처",
+    desc: "증권사 마진 대출 잔고의 1년 증가율. 빚내서 투자하는 열기 = 비트코인의 펀딩비 과열과 비슷.",
+    metric: [L(() => M("mgc", () => chgPct(S("margin"), 365)), "신용잔고 1년 증가율", "%", 0)], refs: [40, 0], target: "spx",
+    rules: [["1년 +40% 이상", (m) => sig((i) => m[0][i] >= 40)], ["1년 −20% 이하(디레버리징)", (m) => sig((i) => m[0][i] <= -20)]],
+    how: "FINRA 월간 자료 대신 연준 자금순환표(분기) 값을 써서 해상도가 낮고 약 5개월 늦어요. 1999~2000년, 2007년, 2021년에 증가율이 치솟았어요.",
+    src: "FRED BOGZ1FL663067003Q(증권사 마진 계좌 대출, 분기 1945~). 발표 지연 166일 반영." },
+
+  { id: "rspspy", cat: "breadth", stars: 2, title: "동일가중÷시총가중(RSP/SPY)이 떨어지면 소수 대형주 쏠림",
+    desc: "비트코인 도미넌스 상승과 비슷한 상태. 쏠림이 오래가면 시장 체력이 약하다는 신호로 봐요.",
+    metric: [L(() => M("rs", () => index100(ratio("rsp", "spy"))), "RSP ÷ SPY (시작=100)", "", 1)], refs: [], target: "spx",
+    rules: [["1년 −8% 이하(쏠림 심화)", (m) => M("rs1", () => { const c = chgPct(m[0], 365); return sig((i) => c[i] <= -8); })], ["1년 +5% 이상(상승 확산)", (m) => M("rs2", () => { const c = chgPct(m[0], 365); return sig((i) => c[i] >= 5); })]],
+    how: "2023~2024년처럼 쏠림이 심해도 지수는 계속 오를 수 있어요. 쏠림 자체보다 쏠림이 '풀리는 방식'(대형주 하락 vs 나머지 상승)이 중요해요.",
+    src: "야후 파이낸스 RSP(2003~)·SPY, 분배금 반영." },
+  { id: "iwmspy", cat: "breadth", stars: 2, title: "소형주÷대형주가 오르면 금리 인하 기대·경기 회복 국면",
+    desc: "러셀2000(IWM) ÷ S&P 500(SPY). 알트코인 시즌처럼 위험선호가 넓게 퍼지는지 보는 비율.",
+    metric: [L(() => M("is", () => index100(ratio("iwm", "spy"))), "IWM ÷ SPY (시작=100)", "", 1), L(() => S("dgs2"), "2년물 금리(오른쪽)", "%", 2, { right: true, color: "var(--metric2)" })], refs: [], target: "iwm",
+    rules: [["3개월 +5% 이상(소형주 강세)", (m) => M("is1", () => { const c = chgPct(m[0], 91); return sig((i) => c[i] >= 5); })], ["3개월 −7% 이하(소형주 약세)", (m) => M("is2", () => { const c = chgPct(m[0], 91); return sig((i) => c[i] <= -7); })]],
+    how: "소형주는 빚이 많아 금리에 민감해요. 2년물 금리선과 반대로 움직이는지 같이 보세요.",
+    src: "야후 파이낸스 IWM(2000~)·SPY, FRED DGS2." },
+  { id: "soxqqq", cat: "breadth", stars: 2, title: "반도체÷나스닥이 오르면 위험선호",
+    desc: "SOXX ÷ QQQ. 반도체가 시장을 이끌 때는 위험선호가 강하다는 선행 지표로 많이 봐요.",
+    metric: [L(() => M("sq", () => index100(ratio("soxx", "qqq"))), "SOXX ÷ QQQ (시작=100)", "", 1)], refs: [], target: "qqq",
+    rules: [["3개월 +10% 이상(반도체 주도)", (m) => M("sq1", () => { const c = chgPct(m[0], 91); return sig((i) => c[i] >= 10); })], ["3개월 −10% 이하(반도체 약세)", (m) => M("sq2", () => { const c = chgPct(m[0], 91); return sig((i) => c[i] <= -10); })]],
+    how: "반도체가 너무 빨리 앞서 나가면 이후엔 되돌림(평균 회귀)이 오는 경향도 있어요. 두 규칙의 결과를 비교해 보세요.",
+    src: "야후 파이낸스 SOXX(2001~)·QQQ(1999~), 분배금 반영." },
+  { id: "xlyxlp", cat: "breadth", stars: 2, title: "경기소비재÷필수소비재가 오르면 위험선호",
+    desc: "XLY ÷ XLP. 사치품·자동차(경기소비재)가 생필품(필수소비재)보다 강하면 소비자가 자신감 있다는 뜻.",
+    metric: [L(() => M("xx", () => index100(ratio("xly", "xlp"))), "XLY ÷ XLP (시작=100)", "", 1)], refs: [], target: "spx",
+    rules: [["3개월 +7% 이상", (m) => M("xx1", () => { const c = chgPct(m[0], 91); return sig((i) => c[i] >= 7); })], ["3개월 −7% 이하", (m) => M("xx2", () => { const c = chgPct(m[0], 91); return sig((i) => c[i] <= -7); })]],
+    how: "XLY는 아마존·테슬라 비중이 커서 두 종목의 움직임에 크게 좌우돼요.",
+    src: "야후 파이낸스 XLY·XLP(1998~), 분배금 반영." },
+  { id: "krespy", cat: "breadth", stars: 2, title: "지역은행(KRE)이 약하면 신용 경색 신호",
+    desc: "KRE ÷ SPY. 2023년 SVB 사태 때처럼 지역은행이 급락하면 대출이 줄어 경기에 부담.",
+    metric: [L(() => M("ks", () => index100(ratio("kre", "spy"))), "KRE ÷ SPY (시작=100)", "", 1)], refs: [], target: "spx",
+    rules: [["3개월 −15% 이하(은행 스트레스)", (m) => M("ks1", () => { const c = chgPct(m[0], 91); return sig((i) => c[i] <= -15); })]],
+    how: "2008년, 2020년, 2023년에 신호가 났어요. 은행 위기가 시스템 위기로 번졌는지(2008) 아닌지(2023)에 따라 결과가 갈렸어요.",
+    src: "야후 파이낸스 KRE(2006~)·SPY, 분배금 반영." },
+
+  { id: "sahm", cat: "econ", stars: 3, title: "삼의 법칙: 실업률 3개월 평균이 1년 최저보다 0.5%p 오르면 침체 시작",
+    desc: "실시간 침체 판별 지표. 1970년 이후 침체를 거의 다 잡아냈어요.",
+    metric: [L(() => S("sahm"), "삼의 법칙 지표", "%p", 2)], refs: [0.5], target: "spx", events: ["rec12"],
+    rules: [["0.5 이상(발동)", (m) => sig((i) => m[0][i] >= 0.5)], ["0.3 이상(경고)", (m) => sig((i) => m[0][i] >= 0.3)]],
+    how: "발동 시점엔 이미 침체가 시작된 뒤인 경우가 많아 '예고'보다 '확인' 지표예요. 2024년 8월 발동은 이민 증가로 실업률이 올라간 영향이라 거짓 신호 논란이 있었어요.",
+    src: "FRED SAHMREALTIME(당시 발표 기준 실시간 값, 1959~). 발표 지연 35일 반영." },
+  { id: "firstcut", cat: "econ", stars: 3, title: "연준 첫 금리 인하 뒤 주가는 침체 여부에 따라 갈린다",
+    desc: "1년 넘게 인하가 없다가 처음 내린 날. 침체가 없으면 상승, 침체가 오면(2001·2007) 하락.",
+    metric: [L(fed, "기준금리", "%", 2)], refs: [], target: "spx", events: ["rec12"],
+    rules: [["첫 인하(직전 1년 인하 없음)", (m) => M("fc", () => { const f = m[0], o = new Uint8Array(GN);
+      let lastCut = -1e9; for (let i = 1; i < GN; i++) { if (f[i] < f[i - 1] - 0.01) { if (i - lastCut > 365) o[i] = 1; lastCut = i; } } return o; })],
+      ["첫 인상(직전 1년 인상 없음)", (m) => M("fh", () => { const f = m[0], o = new Uint8Array(GN);
+      let last = -1e9; for (let i = 1; i < GN; i++) { if (f[i] > f[i - 1] + 0.01) { if (i - last > 365) o[i] = 1; last = i; } } return o; })]],
+    how: "사례 목록의 '12개월 안 침체' 칸으로 두 갈래를 나눠 보세요. 사례가 열 번 안팎이라 평균보다 하나하나 보는 게 나아요.",
+    src: "FRED DFEDTAR(1982~2008), DFEDTARU(2008~), NBER 침체(USREC)." },
+  { id: "claims", cat: "econ", stars: 2, title: "신규 실업수당 청구가 급증하면 침체 경고",
+    desc: "실업수당 신규 청구 4주 평균. 고용 악화를 가장 빨리 보여주는 주간 지표.",
+    metric: [L(() => M("cl", () => S("ic4wsa").map((x) => x / 1000)), "청구 4주 평균", "천 건", 0)], refs: [], target: "spx", events: ["rec12"],
+    rules: [["1년 최저치보다 +20% 이상", (m) => M("cl1", () => { const mn = rollExt(m[0], 365, false); return sig((i) => m[0][i] >= mn[i] * 1.2); })], ["1년 최저치보다 +30% 이상", (m) => M("cl2", () => { const mn = rollExt(m[0], 365, false); return sig((i) => m[0][i] >= mn[i] * 1.3); })]],
+    how: "2020년 코로나 때는 수백만 건으로 치솟아 차트 범위를 크게 벌려요. 드래그로 다른 구간을 확대해 보세요.",
+    src: "FRED IC4WSA(1967~). 발표 지연 5일 반영." },
+
+  { id: "midterm", cat: "cycle", stars: 2, title: "대통령 임기 4년 주기: 중간선거 해 저점, 이후 12개월 강세",
+    desc: "중간선거가 있는 해(2년차) 가을에 사면 이후 1년이 좋았다는 경험칙. 1946년 이후 매번 상승.",
+    metric: [L(() => M("spx1y", () => chgPct(S("spx"), 365)), "S&P 500 1년 수익률", "%", 1)], refs: [0], target: "spx", horizons: [91, 182, 365, 730],
+    rules: [["중간선거 해 10월 첫 거래일", () => M("mt", () => dateSig((y, m) => y % 4 === 2 && m === 9))],
+      ["대선 해 1월 첫 거래일", () => M("pe1", () => dateSig((y, m) => y % 4 === 0 && m === 0))],
+      ["중간선거 해 1월 첫 거래일", () => M("mt1", () => dateSig((y, m) => y % 4 === 2 && m === 0))],
+      ["대선 다음 해(1년차) 1월 첫 거래일", () => M("y1", () => dateSig((y, m) => y % 4 === 1 && m === 0))]],
+    extra: "cycle",
+    how: "사례가 20번 남짓이고 모두 같은 방향이라 인상적이지만, 그만큼 '우연히 맞은' 가능성도 배제하기 어려워요. 아래 '임기 연차별 평균'도 같이 보세요.",
+    src: "야후 파이낸스 ^GSPC(1928~). 중간선거 해 = 연도를 4로 나눈 나머지 2." },
+];
+function dateSig(pred) {   // 그 달의 첫 S&P 거래일에 1
+  const ob = OBS("spx"), o = new Uint8Array(GN); let done = "";
+  for (let i = 0; i < GN; i++) {
+    if (!ob[i]) continue; const d = new Date((G0 + i) * DAY), y = d.getUTCFullYear(), m = d.getUTCMonth(), k = y + "-" + m;
+    if (k !== done && pred(y, m)) { o[i] = 1; done = k; } else if (k !== done) done = k;
+  }
+  return o;
+}
+
+// ---------- 공통 계산
+const EVENTS = {
+  rec24: { label: "24개월 안 경기침체(진행 중 포함)", n: 730, f: (i, n) => anyIn(S("usrec"), i, n, (v) => v >= 1) },
+  rec12: { label: "12개월 안 경기침체(진행 중 포함)", n: 365, f: (i, n) => anyIn(S("usrec"), i, n, (v) => v >= 1) },
+  cut6: { label: "6개월 안 금리 인하", n: 182, f: (i, n) => { const f = fed(); return anyIn(f, i, n, (v) => v < f[i] - 0.01); } },
+  hike6: { label: "6개월 안 금리 인상", n: 182, f: (i, n) => { const f = fed(); return anyIn(f, i, n, (v) => v > f[i] + 0.01); } },
+};
+function anyIn(a, i, n, test) {   // i~i+n 안에 test를 만족하는 날이 있나 (자료가 모자라면 null)
+  const end = Math.min(GN - 1, i + n);
+  for (let j = i; j <= end; j++) if (!isNaN(a[j]) && test(a[j])) return true;
+  let lastObs = GN - 1; while (lastObs > 0 && isNaN(a[lastObs])) lastObs--;
+  if (i + n > lastObs) return null;
+  return false;
+}
+const metricsOf = (c) => c._m || (c._m = c.metric.map((l) => l.f()));
+const signalOf = (c, r) => (c._s || (c._s = {}))[r] || (c._s[r] = c.rules[r][1](metricsOf(c)));
+function lastValid(a) { for (let i = GN - 1; i >= 0; i--) if (!isNaN(a[i])) return i; return -1; }
+function lastChange(a) { const li = lastValid(a); for (let i = li; i > 0; i--) if (a[i] !== a[i - 1]) return i; return li; }   // 마지막으로 새 값이 들어온 날
+function firstValid(a) { for (let i = 0; i < GN; i++) if (!isNaN(a[i])) return i; return -1; }
+function episodes(s, gap, valid) {    // 신호 구간: [시작, 끝]
+  const out = []; let st = -1, last = -1;
+  for (let i = 0; i < GN; i++) {
+    if (!s[i] || (valid && isNaN(valid[i]))) continue;
+    if (st < 0) { st = i; last = i; continue; }
+    if (i - last > gap) { out.push([st, last]); st = i; }
+    last = i;
+  }
+  if (st >= 0) out.push([st, last]);
+  return out;
+}
+function entryIdx(i, tk) { const ob = OBS(tk); for (let j = i; j < Math.min(GN, i + 10); j++) if (ob[j]) return j; return i; }
+function fwd(tk, i, h) { const p = S(tk); if (i + h >= GN) return null; const a = p[i], b = p[i + h]; return isNaN(a) || isNaN(b) ? null : b / a - 1; }
+function fwdMDD(tk, i, h) { const p = S(tk); if (i + h >= GN || isNaN(p[i])) return null; let mn = p[i]; for (let j = i; j <= i + h; j++) if (p[j] < mn) mn = p[j]; return mn / p[i] - 1; }
+const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const mean = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const pct = (x, d = 1) => x == null || isNaN(x) ? "—" : (x >= 0 ? "+" : "") + (x * 100).toFixed(d) + "%";
+const cls = (x) => x == null ? "" : x >= 0 ? "pos" : "neg";
+const fmtV = (v, l) => v == null || isNaN(v) ? "—" : v.toLocaleString("ko-KR", { minimumFractionDigits: l.dec, maximumFractionDigits: l.dec }) + (l.unit && l.unit !== "배" && l.unit !== "" ? (l.unit.length <= 2 ? l.unit : " " + l.unit) : l.unit === "배" ? "배" : "");
+const hzLabel = (h) => h < 360 ? Math.round(h / 30.4) + "개월" : Math.round(h / 365) + "년";
+const el = (t, a, ...kids) => { const e = document.createElement(t); if (a) for (const [k, v] of Object.entries(a)) { if (k === "class") e.className = v; else if (k === "html") e.innerHTML = v; else e.setAttribute(k, v); } for (const k of kids) e.append(k); return e; };
+const SVGNS = "http://www.w3.org/2000/svg";
+const sv = (t, a) => { const e = document.createElementNS(SVGNS, t); for (const [k, v] of Object.entries(a || {})) e.setAttribute(k, v); return e; };
+const starStr = (n) => "★".repeat(n) + "☆".repeat(3 - n);
+
+// ---------- 화면 상태
+const ST = JSON.parse(localStorage.getItem("us_state") || "{}");
+ST.rule = ST.rule || {}; ST.target = ST.target || {}; ST.h = ST.h || 1;
+const save = () => localStorage.setItem("us_state", JSON.stringify(ST));
+let cur = null, view = null;   // 현재 카드, 보이는 구간 [i0, i1]
+
+document.getElementById("updated").textContent = window.US_DATA ? "데이터: " + window.US_DATA.updated + (window.US_DATA.fails && window.US_DATA.fails.length ? " · 일부 실패: " + window.US_DATA.fails.length + "개" : "") : "data/us.js가 없어요 — collect_us.py를 먼저 실행하세요";
+
+// ---------- 왼쪽 메뉴
+function renderSide(cat, cardId) {
+  const side = document.getElementById("side"); side.replaceChildren();
+  const a = el("a", { href: "#/", class: !cat && !cardId ? "on" : "" }, "전체 지표", el("span", { class: "n" }, String(CARDS.length)));
+  side.append(a);
+  for (const [k, name] of CATS) {
+    const list = CARDS.filter((c) => c.cat === k);
+    side.append(el("a", { href: "#/cat/" + k, class: cat === k ? "on" : "" }, name, el("span", { class: "n" }, String(list.length))));
+    if (cardId && list.some((c) => c.id === cardId)) {
+      const sub = el("div", { class: "subl" });
+      for (const c of list) sub.append(el("a", { href: "#/c/" + c.id, class: c.id === cardId ? "on" : "" }, c.title.split(/[,(]/)[0].slice(0, 22)));
+      side.append(sub);
+    }
+  }
+}
+
+// ---------- 목록 화면
+function nowState(c) {
+  const m = metricsOf(c)[0], li = lastValid(m), s = signalOf(c, 0);
+  let on = false; for (let i = Math.max(0, li - 3); i <= li && i >= 0; i++) if (s[i]) on = true;
+  let lastSig = -1; for (let i = GN - 1; i >= 0; i--) if (s[i]) { lastSig = i; break; }
+  return { li, v: li >= 0 ? m[li] : NaN, on, lastSig, asof: lastChange(m) };
+}
+function sparkline(c) {
+  const svg = sv("svg", { viewBox: "0 0 300 110", preserveAspectRatio: "none" });
+  const m = metricsOf(c)[0], s = signalOf(c, 0), li = lastValid(m);
+  const i0 = Math.max(firstValid(m), li - 365 * 15); if (li < 0 || i0 < 0) return svg;
+  const N = 150, xs = (i) => (i - i0) / (li - i0) * 300;
+  let mn = Infinity, mx = -Infinity; for (let i = i0; i <= li; i++) if (!isNaN(m[i])) { mn = Math.min(mn, m[i]); mx = Math.max(mx, m[i]); }
+  const ys = (v) => 100 - (v - mn) / (mx - mn || 1) * 90;
+  let run = -1;
+  for (let i = i0; i <= li + 1; i++) { const on = i <= li && s[i]; if (on && run < 0) run = i; if (!on && run >= 0) { svg.append(sv("rect", { x: xs(run), y: 0, width: Math.max(1, xs(i) - xs(run)), height: 110, fill: "var(--hit)" })); run = -1; } }
+  let d = "", step = Math.max(1, Math.floor((li - i0) / N * 0.5));
+  for (let i = i0; i <= li; i += step) if (!isNaN(m[i])) d += (d ? "L" : "M") + xs(i).toFixed(1) + "," + ys(m[i]).toFixed(1);
+  svg.append(sv("path", { d, fill: "none", stroke: "var(--metric)", "stroke-width": 1.6, "vector-effect": "non-scaling-stroke" }));
+  return svg;
+}
+function renderHome(cat) {
+  document.getElementById("homeView").hidden = false; document.getElementById("detailView").hidden = true;
+  renderSide(cat, null);
+  const list = cat ? CARDS.filter((c) => c.cat === cat) : CARDS;
+  document.getElementById("homeTitle").textContent = cat ? CATS.find((x) => x[0] === cat)[1] : "전체 지표";
+  document.getElementById("homeCount").textContent = list.length + "개 · ★★★ 오래 잘 맞음 / ★★ 참고할 만함";
+  const nt = document.getElementById("nowTiles"); nt.replaceChildren();
+  const ons = list.filter((c) => nowState(c).on);
+  document.getElementById("nowBox").hidden = !ons.length;
+  for (const c of ons) {
+    const st = nowState(c), l = c.metric[0];
+    nt.append(el("a", { class: "nt", href: "#/c/" + c.id }, el("div", { class: "l" }, CATS.find((x) => x[0] === c.cat)[1]),
+      el("div", { class: "v" }, c.rules[0][0]), el("div", { class: "p" }, l.name + " " + fmtV(st.v, l) + " · " + isoOf(st.asof) + " 반영")));
+  }
+  const g = document.getElementById("grid"); g.replaceChildren();
+  for (const [k, name] of CATS) {
+    const cs = list.filter((c) => c.cat === k); if (!cs.length) continue;
+    g.append(el("div", { class: "sechead" }, el("a", { href: "#/cat/" + k, style: "color:inherit;text-decoration:none" }, name), el("span", { class: "sub" }, cs.length + "개")));
+    const grid = el("div", { class: "grid" });
+    for (const c of cs) {
+      const st = nowState(c), l = c.metric[0];
+      const pv = el("div", { class: "pv" }); pv.append(sparkline(c));
+      const badge = el("span", { class: "badge" + (st.on ? " on" : "") }, st.on ? "신호 켜짐" : "신호 꺼짐");
+      grid.append(el("a", { class: "ccard", href: "#/c/" + c.id }, pv,
+        el("div", { class: "bd" }, el("span", { class: "stars", title: "신뢰도" }, starStr(c.stars)), el("div", { class: "tt" }, c.title), el("div", { class: "ds" }, c.desc),
+          el("div", { class: "ft" }, el("span", {}, l.name + " ", el("b", {}, fmtV(st.v, l))), badge))));
+    }
+    g.append(grid);
+  }
+  document.getElementById("missBox").hidden = !!cat;
+}
+
+// ---------- 상세 화면
+function fullRange(c) {
+  const m = metricsOf(c)[0], tk = curTarget(c), p = S(tk);
+  return [Math.max(firstValid(m), firstValid(p)), Math.max(lastValid(m), lastValid(p))];
+}
+const curTarget = (c) => ST.target[c.id] || c.target;
+const curRule = (c) => Math.min(ST.rule[c.id] || 0, c.rules.length - 1);
+function renderDetail(id) {
+  const c = CARDS.find((x) => x.id === id); if (!c) { location.hash = "#/"; return; }
+  if (cur !== c) { cur = c; view = null; }
+  document.getElementById("homeView").hidden = true; document.getElementById("detailView").hidden = false;
+  renderSide(null, c.id);
+  const catName = CATS.find((x) => x[0] === c.cat)[1];
+  const cr = document.getElementById("dCrumb"); cr.replaceChildren(el("a", { href: "#/cat/" + c.cat }, catName), " · ", el("span", { class: "stars" }, starStr(c.stars)));
+  document.getElementById("dTitle").textContent = c.title;
+  const rs = document.getElementById("ruleSel"); rs.replaceChildren(...c.rules.map((r, i) => el("option", { value: i }, r[0]))); rs.value = curRule(c);
+  const ts = document.getElementById("targetSel"); ts.replaceChildren(...TARGETS.map((t) => el("option", { value: t[0] }, t[1]))); ts.value = curTarget(c);
+  if (!view) view = fullRange(c);
+  renderAll();
+  window.scrollTo(0, 0);
+}
+function renderAll() {
+  const c = cur; if (!c) return;
+  const st = nowState(c), l = c.metric[0], r = curRule(c), s = signalOf(c, r);
+  let on = false; for (let i = Math.max(0, st.li - 3); i <= st.li; i++) if (s[i]) on = true;
+  const nl = document.getElementById("dNow"); nl.replaceChildren(l.name + " 지금 ", el("b", {}, fmtV(st.v, l)), " (" + isoOf(st.asof) + " 반영) · 규칙 「" + c.rules[r][0] + "」 ",
+    el("span", { class: "badge" + (on ? " on" : "") }, on ? "지금 켜짐" : "지금 꺼짐"));
+  renderPeriodBtns(); renderChart(); renderResults(); renderInfo();
+}
+function renderPeriodBtns() {
+  const box = document.getElementById("periodBtns"); box.replaceChildren();
+  const fr = fullRange(cur);
+  [["전체", 0], ["30년", 30], ["20년", 20], ["10년", 10], ["5년", 5], ["2년", 2]].forEach(([lab, y]) => {
+    const b = el("button", { type: "button", class: "chip" }, lab);
+    const want = y ? [Math.max(fr[0], fr[1] - y * 365), fr[1]] : fr;
+    if (view[0] === want[0] && view[1] === want[1]) b.classList.add("on");
+    b.onclick = () => { view = want; renderAll(); };
+    box.append(b);
+  });
+  document.getElementById("rangeLbl").textContent = isoOf(view[0]) + " ~ " + isoOf(view[1]);
+  const hb = document.getElementById("hBtns"); hb.replaceChildren();
+  ["작게", "보통", "크게"].forEach((lab, k) => { const b = el("button", { type: "button", class: "chip" + (ST.h === k ? " on" : "") }, lab); b.onclick = () => { ST.h = k; save(); renderAll(); }; hb.append(b); });
+}
+
+// ---------- 차트
+function renderChart() {
+  const c = cur, svg = document.getElementById("chart"), wrap = document.getElementById("chartWrap"), tip = document.getElementById("tip");
+  svg.replaceChildren();
+  const W = Math.max(320, wrap.clientWidth), tk = curTarget(c), P = S(tk), ms = metricsOf(c), s = signalOf(c, curRule(c));
+  const hTop = [200, 280, 380][ST.h], hBot = [130, 180, 240][ST.h], gapY = 26, H = hTop + gapY + hBot + 22;
+  const hasR = c.metric.some((l) => l.right);
+  const mL = 58, mR = hasR ? 58 : 16;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+  const [i0, i1] = view, x = (i) => mL + (i - i0) / Math.max(1, i1 - i0) * (W - mL - mR);
+  const step = Math.max(1, Math.floor((i1 - i0) / ((W - mL - mR) * 1.5)));
+  // 범위
+  const ext = (arrs) => { let mn = Infinity, mx = -Infinity; for (const a of arrs) for (let i = i0; i <= i1; i++) { const v = a[i]; if (!isNaN(v) && isFinite(v)) { if (v < mn) mn = v; if (v > mx) mx = v; } } return [mn, mx]; };
+  let [pmn, pmx] = ext([P]); const logOK = pmn > 0;
+  const yT = logOK ? (v) => 8 + (Math.log(pmx) - Math.log(v)) / (Math.log(pmx) - Math.log(pmn) || 1) * (hTop - 16) : (v) => 8 + (pmx - v) / (pmx - pmn || 1) * (hTop - 16);
+  const left = c.metric.map((l, k) => [l, ms[k]]).filter(([l]) => !l.right), right = c.metric.map((l, k) => [l, ms[k]]).filter(([l]) => l.right);
+  let [lmn, lmx] = ext(left.map((z) => z[1])); for (const r of c.refs) { if (r >= lmn - (lmx - lmn) * 0.5 && r <= lmx + (lmx - lmn) * 0.5) { lmn = Math.min(lmn, r); lmx = Math.max(lmx, r); } }
+  const pad = (lmx - lmn) * 0.06 || 1; lmn -= pad; lmx += pad;
+  let [rmn, rmx] = right.length ? ext(right.map((z) => z[1])) : [0, 1]; const rp = (rmx - rmn) * 0.06 || 1; rmn -= rp; rmx += rp;
+  const b0 = hTop + gapY, yB = (v) => b0 + (lmx - v) / (lmx - lmn) * hBot, yR = (v) => b0 + (rmx - v) / (rmx - rmn) * hBot;
+  // 음영: 경기침체, 신호
+  const shade = (arr, test, fill) => { let run = -1; for (let i = i0; i <= i1 + 1; i++) { const on = i <= i1 && test(arr[i]); if (on && run < 0) run = i; if (!on && run >= 0) { for (const [y0, hh] of [[0, hTop], [b0, hBot]]) svg.append(sv("rect", { x: x(run), y: y0, width: Math.max(1, x(i) - x(run)), height: hh, fill })); run = -1; } } };
+  if (document.getElementById("recChk").checked) shade(S("usrec"), (v) => v >= 1, "var(--rec)");
+  shade(s, (v) => v === 1, "var(--hit)");
+  // 눈금
+  const yearsSpan = (i1 - i0) / 365, ystep = yearsSpan > 60 ? 10 : yearsSpan > 30 ? 5 : yearsSpan > 12 ? 2 : yearsSpan > 4 ? 1 : 0;
+  const y0yr = new Date((G0 + i0) * DAY).getUTCFullYear(), y1yr = new Date((G0 + i1) * DAY).getUTCFullYear();
+  if (ystep) { for (let y = Math.ceil(y0yr / ystep) * ystep; y <= y1yr; y += ystep) { const i = Date.UTC(y, 0, 1) / DAY - G0; if (i < i0 || i > i1) continue; svg.append(sv("line", { x1: x(i), x2: x(i), y1: 0, y2: b0 + hBot, stroke: "var(--grid)" })); const t = sv("text", { x: x(i), y: H - 6, "text-anchor": "middle" }); t.textContent = y; svg.append(t); } }
+  else { for (let mo = 0; ; mo += 3) { const d = new Date(Date.UTC(y0yr, 0, 1)); d.setUTCMonth(mo); const i = d.getTime() / DAY - G0; if (i > i1) break; if (i < i0) continue; svg.append(sv("line", { x1: x(i), x2: x(i), y1: 0, y2: b0 + hBot, stroke: "var(--grid)" })); const t = sv("text", { x: x(i), y: H - 6, "text-anchor": "middle" }); t.textContent = d.toISOString().slice(2, 7); svg.append(t); } }
+  const fmtTick = (v) => Math.abs(v) >= 10000 ? (v / 1000).toFixed(0) + "k" : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
+  // 위쪽 가격 눈금
+  if (isFinite(pmn)) {
+    const ticks = []; if (logOK) { const e0 = Math.floor(Math.log10(pmn)), e1 = Math.ceil(Math.log10(pmx)); for (let e = e0; e <= e1; e++) for (const m of [1, 2, 5]) { const v = m * 10 ** e; if (v >= pmn && v <= pmx) ticks.push(v); } }
+    if (ticks.length < 3) for (let k = 0; k <= 4; k++) ticks.push(pmn + (pmx - pmn) * k / 4);
+    for (const v of ticks) { svg.append(sv("line", { x1: mL, x2: W - mR, y1: yT(v), y2: yT(v), stroke: "var(--grid)" })); const t = sv("text", { x: mL - 6, y: yT(v) + 4, "text-anchor": "end" }); t.textContent = fmtTick(v); svg.append(t); }
+  }
+  const niceTicks = (mn, mx, n) => { const raw = (mx - mn) / n, mag = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((k) => raw <= k) || mag * 10, out = []; for (let v = Math.ceil(mn / st) * st; v <= mx; v += st) out.push(+v.toFixed(10)); return out; };
+  for (const v of niceTicks(lmn, lmx, 4)) { svg.append(sv("line", { x1: mL, x2: W - mR, y1: yB(v), y2: yB(v), stroke: "var(--grid)" })); const t = sv("text", { x: mL - 6, y: yB(v) + 4, "text-anchor": "end" }); t.textContent = fmtTick(v); svg.append(t); }
+  if (right.length) for (const v of niceTicks(rmn, rmx, 4)) { const t = sv("text", { x: W - mR + 6, y: yR(v) + 4 }); t.textContent = fmtTick(v); svg.append(t); }
+  for (const r of c.refs) if (r >= lmn && r <= lmx) { svg.append(sv("line", { x1: mL, x2: W - mR, y1: yB(r), y2: yB(r), stroke: "var(--ink-2)", "stroke-dasharray": "4 4", "stroke-width": 1 })); const t = sv("text", { x: W - mR - 4, y: yB(r) - 4, "text-anchor": "end" }); t.textContent = "기준 " + r; svg.append(t); }
+  // 선
+  const line = (a, ys, color, w) => { let d = "", pen = false; for (let i = i0; i <= i1; i += step) { const v = a[i]; if (isNaN(v) || !isFinite(v)) { pen = false; continue; } d += (pen ? "L" : "M") + x(i).toFixed(1) + "," + ys(v).toFixed(1); pen = true; } svg.append(sv("path", { d, fill: "none", stroke: color, "stroke-width": w, "stroke-linejoin": "round" })); };
+  line(P, yT, "var(--price)", 1.5);
+  c.metric.forEach((l, k) => line(ms[k], l.right ? yR : yB, l.color || "var(--metric)", 1.5));
+  const lab = (t0, y) => { const t = sv("text", { x: mL + 4, y }); t.textContent = t0; t.setAttribute("style", "fill:var(--ink-2)"); svg.append(t); };
+  lab(tName(tk) + (logOK ? " (로그)" : ""), 14); lab(c.metric.map((l) => l.name).join(" · "), b0 - 8);
+  // 범례
+  const lg = document.getElementById("legend"); lg.replaceChildren(
+    el("span", {}, el("i", { style: "background:var(--price)" }), tName(tk)),
+    ...c.metric.map((l) => el("span", {}, el("i", { style: "background:" + (l.color || "var(--metric)") }), l.name)),
+    el("span", {}, el("i", { class: "box", style: "background:var(--hit);border:1px solid var(--hit-strong)" }), "신호 켜진 구간"),
+    ...(document.getElementById("recChk").checked ? [el("span", {}, el("i", { class: "box", style: "background:var(--rec)" }), "경기침체(NBER)")] : []));
+  // 마우스: 툴팁 + 드래그 확대
+  const hover = sv("line", { y1: 0, y2: b0 + hBot, stroke: "var(--axis)", visibility: "hidden" }); svg.append(hover);
+  const selR = sv("rect", { y: 0, height: b0 + hBot, fill: "var(--accent)", opacity: 0.12, visibility: "hidden" }); svg.append(selR);
+  const toI = (ev) => { const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * W; return Math.round(i0 + (px - mL) / (W - mL - mR) * (i1 - i0)); };
+  let dragFrom = null;
+  svg.onpointerdown = (ev) => { dragFrom = toI(ev); svg.setPointerCapture(ev.pointerId); };
+  svg.onpointermove = (ev) => {
+    const i = Math.max(i0, Math.min(i1, toI(ev)));
+    if (dragFrom != null) { const a = Math.min(dragFrom, i), b = Math.max(dragFrom, i); selR.setAttribute("x", x(a)); selR.setAttribute("width", x(b) - x(a)); selR.setAttribute("visibility", "visible"); tip.style.display = "none"; return; }
+    hover.setAttribute("x1", x(i)); hover.setAttribute("x2", x(i)); hover.setAttribute("visibility", "visible");
+    tip.replaceChildren(el("div", { class: "d" }, isoOf(i) + (s[i] ? " · 신호 켜짐" : "")),
+      el("div", { class: "r" }, el("i", { class: "k", style: "background:var(--price)" }), el("span", { class: "n" }, tName(tk)), el("b", {}, isNaN(P[i]) ? "—" : P[i].toLocaleString("ko-KR", { maximumFractionDigits: 2 }))),
+      ...c.metric.map((l, k) => el("div", { class: "r" }, el("i", { class: "k", style: "background:" + (l.color || "var(--metric)") }), el("span", { class: "n" }, l.name), el("b", {}, fmtV(ms[k][i], l)))));
+    tip.style.display = "block";
+    const r = svg.getBoundingClientRect(), px = x(i) / W * r.width; tip.style.left = (px + 14 + tip.offsetWidth > r.width ? px - tip.offsetWidth - 14 : px + 14) + "px"; tip.style.top = "10px";
+  };
+  svg.onpointerup = (ev) => { if (dragFrom == null) return; const i = Math.max(i0, Math.min(i1, toI(ev))), a = Math.min(dragFrom, i), b = Math.max(dragFrom, i); dragFrom = null; selR.setAttribute("visibility", "hidden"); if (b - a > 20) { view = [a, b]; renderAll(); } };
+  svg.onpointerleave = () => { if (dragFrom == null) { tip.style.display = "none"; hover.setAttribute("visibility", "hidden"); } };
+  svg.ondblclick = () => { view = fullRange(c); renderAll(); };
+}
+
+// ---------- 결과 표
+function renderResults() {
+  const c = cur, tk = curTarget(c), m0 = metricsOf(c)[0], s = signalOf(c, curRule(c)), gap = +document.getElementById("gapSel").value;
+  const P = S(tk), ob = OBS(tk), [v0, v1] = view;
+  const H = c.horizons || [30, 91, 182, 365, 730];
+  const eps = episodes(s, gap, m0).filter(([a]) => a >= v0 && a <= v1);
+  const entries = eps.map(([a, b]) => ({ a, b, e: entryIdx(a, tk) })).filter((x) => !isNaN(P[x.e]));
+  document.getElementById("resH").textContent = "「" + c.rules[curRule(c)][0] + "」 신호 뒤 " + tName(tk) + "은?";
+  // 기준선·충족일 전체
+  const base = H.map(() => []), all = H.map(() => []);
+  for (let i = v0; i <= v1; i++) { if (!ob[i] || isNaN(m0[i])) continue; H.forEach((h, k) => { const r = fwd(tk, i, h); if (r == null) return; base[k].push(r); if (s[i]) all[k].push(r); }); }
+  const t = document.getElementById("resTbl"); t.replaceChildren();
+  const th = el("thead"); th.append(el("tr", { class: "grp" }, el("th"), el("th", { colspan: 6, class: "sep" }, "사례 (구간 첫날)"), el("th", { colspan: 3, class: "sep" }, "충족일 전체"), el("th", { colspan: 2, class: "sep" }, "기준선 (아무 날)")));
+  const hr = el("tr"); ["보유 기간", "사례", "중앙값", "평균", "상승 확률", "최악 ~ 최고", "기간 중 최대하락(중앙값)", "중앙값", "상승 확률", "표본", "중앙값", "상승 확률"].forEach((x, i) => hr.append(el("th", { class: [1, 7, 10].includes(i) ? "sep" : "" }, x)));
+  th.append(hr); t.append(th);
+  const tb = el("tbody"); let sumTxt = null;
+  H.forEach((h, k) => {
+    const rs = entries.map((x) => fwd(tk, x.e, h)).filter((x) => x != null), dd = entries.map((x) => fwdMDD(tk, x.e, h)).filter((x) => x != null);
+    const up = (a) => a.length ? a.filter((x) => x > 0).length / a.length : null;
+    const tr = el("tr");
+    const td = (txt, c2, sep) => tr.append(el("td", { class: (c2 || "") + (sep ? " sep" : "") }, txt));
+    td(hzLabel(h)); td(rs.length + (rs.length < entries.length ? " (진행 " + (entries.length - rs.length) + ")" : ""), "", 1);
+    const md = median(rs); td(pct(md), cls(md)); const mn = mean(rs); td(pct(mn), cls(mn)); td(up(rs) == null ? "—" : Math.round(up(rs) * 100) + "%");
+    td(rs.length ? pct(Math.min(...rs), 0) + " ~ " + pct(Math.max(...rs), 0) : "—"); const mdd = median(dd); td(pct(mdd), cls(mdd));
+    const am = median(all[k]); td(pct(am), cls(am), 1); td(up(all[k]) == null ? "—" : Math.round(up(all[k]) * 100) + "%"); td(all[k].length.toLocaleString());
+    const bm = median(base[k]); td(pct(bm), cls(bm), 1); td(up(base[k]) == null ? "—" : Math.round(up(base[k]) * 100) + "%");
+    tb.append(tr);
+    if (h === 365 || (!sumTxt && k === H.length - 1)) sumTxt = { h, md, up: up(rs), n: rs.length, bm, bup: up(base[k]) };
+  });
+  t.append(tb);
+  const sm = document.getElementById("summary");
+  if (!entries.length) sm.textContent = "보이는 기간에 이 신호가 켜진 적이 없어요. 기간을 넓히거나 규칙을 바꿔 보세요.";
+  else if (sumTxt && sumTxt.n) {
+    const better = sumTxt.md != null && sumTxt.bm != null ? sumTxt.md - sumTxt.bm : null;
+    sm.replaceChildren("보이는 기간의 독립 사례 ", el("b", {}, entries.length + "번"), ". 신호 뒤 " + hzLabel(sumTxt.h) + " " + tName(tk) + " 수익률 중앙값 ",
+      el("b", { class: cls(sumTxt.md) }, pct(sumTxt.md)), " (상승 확률 " + Math.round(sumTxt.up * 100) + "%), 아무 날에나 샀을 때는 ",
+      el("b", { class: cls(sumTxt.bm) }, pct(sumTxt.bm)), " (" + Math.round(sumTxt.bup * 100) + "%). ",
+      better == null ? "" : el("span", {}, "→ 기준선보다 ", el("b", { class: cls(better) }, (better >= 0 ? "+" : "") + (better * 100).toFixed(1) + "%p"), entries.length < 8 ? " (사례가 적어 우연일 수 있어요)" : ""));
+  } else sm.textContent = "사례 " + entries.length + "번 — 아직 결과가 나올 만큼 시간이 지나지 않았어요.";
+  // 사건 확률
+  const ev = document.getElementById("evTbl"); ev.replaceChildren(); document.getElementById("evWrap").hidden = !c.events;
+  if (c.events) {
+    ev.append(el("thead", {}, el("tr", {}, el("th", {}, "그 뒤 일어난 일"), el("th", {}, "신호 사례"), el("th", {}, "확률"), el("th", { class: "sep" }, "기준선(아무 날)"))));
+    const eb = el("tbody");
+    for (const k of c.events) {
+      const E = EVENTS[k]; const hits = entries.map((x) => E.f(x.a, E.n)).filter((x) => x != null);
+      let bh = [], bstep = 7; for (let i = v0; i <= v1; i += bstep) { if (isNaN(m0[i])) continue; const r = E.f(i, E.n); if (r != null) bh.push(r); }
+      const p = hits.length ? hits.filter(Boolean).length / hits.length : null, bp = bh.length ? bh.filter(Boolean).length / bh.length : null;
+      eb.append(el("tr", {}, el("td", {}, E.label), el("td", {}, hits.filter(Boolean).length + " / " + hits.length), el("td", {}, p == null ? "—" : Math.round(p * 100) + "%"), el("td", { class: "sep" }, bp == null ? "—" : Math.round(bp * 100) + "%")));
+    }
+    ev.append(eb);
+  }
+  // 사례 목록
+  const ct = document.getElementById("caseTbl"); ct.replaceChildren();
+  document.getElementById("caseCnt").textContent = entries.length + "개 (최근 순)";
+  const hs = (c.horizons || [91, 182, 365, 730]).slice(-4);
+  const hdr = ["시작일", "끝난 날", "기간", "시작 때 " + c.metric[0].name, ...hs.map((h) => hzLabel(h) + " 뒤"), "1년 안 최대하락", ...(c.events || []).map((k) => EVENTS[k].label.split("(")[0])];
+  ct.append(el("thead", {}, el("tr", {}, ...hdr.map((x) => el("th", {}, x)))));
+  const cb = el("tbody");
+  for (const x of [...entries].reverse()) {
+    const tr = el("tr"); const add = (t0, c2) => tr.append(el("td", { class: c2 || "" }, t0));
+    add(isoOf(x.e)); add(x.b >= lastValid(m0) - 3 ? "진행 중" : isoOf(x.b)); add((x.b - x.a + 1).toLocaleString() + "일"); add(fmtV(m0[x.a], c.metric[0]));
+    hs.forEach((h) => { const r = fwd(tk, x.e, h); add(r == null ? "진행 중" : pct(r), cls(r)); });
+    const d = fwdMDD(tk, x.e, 365); add(d == null ? "진행 중" : pct(d), cls(d));
+    (c.events || []).forEach((k) => { const r = EVENTS[k].f(x.a, EVENTS[k].n); add(r == null ? "아직 모름" : r ? "예" : "아니오"); });
+    cb.append(tr);
+  }
+  ct.append(cb);
+  renderExtra();
+}
+function renderExtra() {
+  const c = cur, box = document.getElementById("extraCard"); box.hidden = c.extra !== "cycle"; if (box.hidden) return;
+  document.getElementById("extraH").textContent = "대통령 임기 연차별 S&P 500 연간 수익률 (보이는 기간)";
+  const p = S("spx"), ob = OBS("spx"), [v0, v1] = view, byY = {};
+  const y0 = new Date((G0 + v0) * DAY).getUTCFullYear(), y1 = new Date((G0 + v1) * DAY).getUTCFullYear();
+  const closeAt = (y) => { let i = Date.UTC(y, 0, 1) / DAY - G0 - 1; while (i > 0 && !ob[i]) i--; return p[i]; };
+  for (let y = y0 + 1; y <= y1; y++) { const a = closeAt(y), b = closeAt(y + 1); if (isNaN(a) || isNaN(b) || Date.UTC(y + 1, 0, 1) / DAY - G0 > GN) continue; (byY[(y % 4 + 3) % 4 + 1] = byY[(y % 4 + 3) % 4 + 1] || []).push(b / a - 1); }
+  const names = { 1: "1년차 (대선 다음 해)", 2: "2년차 (중간선거 해)", 3: "3년차", 4: "4년차 (대선 해)" };
+  const t = el("table"); t.append(el("thead", {}, el("tr", {}, ...["연차", "해 수", "평균", "중앙값", "상승 확률"].map((x) => el("th", {}, x)))));
+  const tb = el("tbody");
+  for (const k of [1, 2, 3, 4]) { const a = byY[k] || []; const up = a.length ? Math.round(a.filter((x) => x > 0).length / a.length * 100) + "%" : "—"; tb.append(el("tr", {}, el("td", {}, names[k]), el("td", {}, String(a.length)), el("td", { class: cls(mean(a)) }, pct(mean(a))), el("td", { class: cls(median(a)) }, pct(median(a))), el("td", {}, up))); }
+  t.append(tb); document.getElementById("extraBody").replaceChildren(t);
+}
+function renderInfo() {
+  const c = cur, box = document.getElementById("info");
+  box.replaceChildren(el("h3", {}, "무슨 지표인가요"), el("p", {}, c.desc), el("h3", {}, "보는 법과 주의할 점"), el("p", {}, c.how),
+    el("h3", {}, "데이터 출처"), el("p", {}, c.src + " 수익률은 야후 파이낸스 종가(ETF는 분배금 반영)."),
+    el("h3", {}, "계산 방법"), el("p", {}, "신호가 꺼졌다가 「구간 구분」 일수 안에 다시 켜지면 같은 사례로 묶어요. 사례마다 신호가 켜진 첫날(주말이면 다음 거래일) 종가에 샀다고 보고 그 뒤 수익률을 계산해요. 월간·분기 지표는 발표되어 실제로 알 수 있게 된 날로 늦춰서 반영해, 미래 데이터가 섞이지 않게 했어요."));
+}
+
+// ---------- 이벤트
+document.getElementById("backBtn").onclick = () => { history.length > 1 ? history.back() : (location.hash = "#/"); };
+document.getElementById("ruleSel").onchange = (e) => { ST.rule[cur.id] = +e.target.value; save(); renderAll(); };
+document.getElementById("targetSel").onchange = (e) => { ST.target[cur.id] = e.target.value; save(); const fr = fullRange(cur); view = [Math.max(view[0], fr[0]), Math.min(view[1], fr[1])]; renderAll(); };
+document.getElementById("gapSel").onchange = () => renderAll();
+document.getElementById("recChk").onchange = () => renderAll();
+let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (!document.getElementById("detailView").hidden) renderChart(); }, 150); });
+function route() {
+  const h = location.hash.replace(/^#\/?/, "").split("/");
+  if (h[0] === "c" && h[1]) renderDetail(h[1]);
+  else { cur = null; renderHome(h[0] === "cat" ? h[1] : null); }
+}
+window.addEventListener("hashchange", route);
+if (window.US_DATA) route();
+})();
+</script>
+</body>
+</html>
