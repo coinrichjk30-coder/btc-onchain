@@ -453,6 +453,7 @@ button.back { white-space: nowrap; }
     <div class="bondsum" id="sSum"></div>
     <div class="row viewbar">
       <span class="sub">차트 기간:</span><span class="row" id="sRange"></span>
+      <span class="sub" style="color:var(--muted)">차트를 좌우로 드래그하면 그 구간 확대 · 더블클릭하면 원래대로</span>
       <span class="row" style="margin-left:auto"><span class="sub">차트 높이:</span><span class="row" id="sHeight"></span></span>
     </div>
     <div class="charthead">
@@ -2191,7 +2192,8 @@ button.back { white-space: nowrap; }
     const HS = [["낮게", "s", 260, 140], ["보통", "m", 380, 180], ["높게", "l", 520, 240], ["아주 높게", "xl", 680, 300]];
     let st = {}; try { st = JSON.parse(localStorage.getItem("btc-stable-v1") || "{}"); } catch (e) {}
     let range = RANGES.some((r) => String(r[1]) === String(st.range)) ? st.range : null, hk = HS.some((h) => h[1] === st.h) ? st.h : "m";
-    const saveS = () => { try { localStorage.setItem("btc-stable-v1", JSON.stringify({ range, h: hk })); } catch (e) {} };
+    let zoom = Array.isArray(st.zoom) && st.zoom.length === 2 ? st.zoom : null; // 드래그 확대 [시작일, 끝일]
+    const saveS = () => { try { localStorage.setItem("btc-stable-v1", JSON.stringify({ range, h: hk, zoom })); } catch (e) {} };
     // RSI → 색 (20 이하 파랑, 40 초록, 60 주황, 80 이상 빨강)
     const STOPS = [[0, [59, 116, 230]], [0.38, [34, 176, 125]], [0.66, [240, 144, 42]], [1, [229, 56, 59]]];
     function rcol(v) {
@@ -2212,7 +2214,11 @@ button.back { white-space: nowrap; }
       let lastX = null; for (let j = i; j > s0 + 1; j--) { if (EMA[j] == null || SIG[j] == null || EMA[j - 1] == null || SIG[j - 1] == null) continue; if ((EMA[j] - SIG[j]) * (EMA[j - 1] - SIG[j - 1]) < 0) { lastX = j; break; } }
       if (lastX != null) add("최근 교차", dates[lastX], EMA[lastX] > SIG[lastX] ? "EMA가 시그널을 위로 뚫음(상승 전환)" : "EMA가 시그널을 아래로 뚫음(하락 전환)");
     }
-    function rng() { let si = s0; if (range) si = Math.max(s0, s1 - Math.round(range * 365)); return { si, ei: s1 }; }
+    function rng() {
+      if (zoom) { const a = dates.indexOf(zoom[0]), b = dates.indexOf(zoom[1]);
+        if (a >= 0 && b >= 0) { const si = Math.max(s0, Math.min(a, b)), ei = Math.min(s1, Math.max(a, b)); if (ei - si >= 5) return { si, ei }; }
+        zoom = null; }
+      let si = s0; if (range) si = Math.max(s0, s1 - Math.round(range * 365)); return { si, ei: s1 }; }
     let C = null, tipI = null;
     function xTicks(si, ei, x, svg, top, bottom) {
       const span = (ei - si) / 365, out = [];
@@ -2221,7 +2227,8 @@ button.back { white-space: nowrap; }
     }
     function render() {
       const { si, ei } = rng(), h = HS.find((q) => q[1] === hk);
-      document.querySelectorAll("#sRange button").forEach((b) => b.classList.toggle("on", b.dataset.y === String(range)));
+      document.querySelectorAll("#sRange button").forEach((b) => b.classList.toggle("on", b.dataset.y === "zoom" ? !!zoom : !zoom && b.dataset.y === String(range)));
+      const zb = document.querySelector('#sRange button[data-y="zoom"]'); if (zb) zb.style.display = zoom ? "" : "none";
       document.querySelectorAll("#sHeight button").forEach((b) => b.classList.toggle("on", b.dataset.h === hk));
       const W = $("s1").parentNode.clientWidth || 800, PL = 64, PR = 14, PT = 10, PB = 24, w = W - PL - PR;
       const x = (i) => PL + (i - si) / Math.max(1, ei - si) * w;
@@ -2249,7 +2256,8 @@ button.back { white-space: nowrap; }
       sv("path", { d: path(EMA), fill: "none", stroke: "var(--metric)", "stroke-width": 1.8 }, g2);
       sv("path", { d: path(SIG), fill: "none", stroke: "var(--price)", "stroke-width": 1.4, "stroke-dasharray": "5 3" }, g2);
       const mkCross = (g, H) => sv("line", { y1: PT, y2: H - PB, stroke: "var(--ink-2)", "stroke-dasharray": "3 3", visibility: "hidden" }, g);
-      C = { si, ei, x, W, y1, y2, c1: mkCross(g1, H1), c2: mkCross(g2, H2), d1: sv("circle", { r: 4.5, fill: "none", stroke: "var(--ink)", "stroke-width": 1.5, visibility: "hidden" }, g1) };
+      const mkSel = (g, H) => sv("rect", { y: PT, height: H - PT - PB, width: 0, fill: "var(--ink-2)", "fill-opacity": 0.12, stroke: "var(--ink-2)", "stroke-opacity": 0.5, visibility: "hidden" }, g);
+      C = { si, ei, x, W, y1, y2, c1: mkCross(g1, H1), c2: mkCross(g2, H2), d1: sv("circle", { r: 4.5, fill: "none", stroke: "var(--ink)", "stroke-width": 1.5, visibility: "hidden" }, g1), sel: [mkSel(g1, H1), mkSel(g2, H2)] };
       renderSum();
       if (tipI != null && tipI >= si && tipI <= ei) show(tipI); else hide();
     }
@@ -2271,16 +2279,30 @@ button.back { white-space: nowrap; }
       tip.style.left = Math.max(8, left) + "px"; tip.style.top = (r.top - card.top + 20) + "px";
     }
     function hide() { tipI = null; $("sTip").style.display = "none"; if (C) [C.c1, C.c2, C.d1].forEach((e) => e.setAttribute("visibility", "hidden")); }
+    // 드래그 = 그 구간 확대, 더블클릭 = 확대 풀기
+    let drag = null;
+    const idxAt = (g, e) => { const r = g.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * C.W; return { px, i: Math.round(C.si + (px - 64) / Math.max(1, C.W - 78) * (C.ei - C.si)) }; };
+    const clampI = (i) => Math.max(C.si, Math.min(C.ei, i));
+    const drawSel = (a, b) => { const x0 = C.x(Math.min(a, b)), x1 = C.x(Math.max(a, b)); C.sel.forEach((s) => { s.setAttribute("x", x0); s.setAttribute("width", Math.max(0, x1 - x0)); s.setAttribute("visibility", "visible"); }); };
     ["s1", "s2"].forEach((id) => {
-      const g = $(id);
-      g.addEventListener("pointermove", (e) => { if (!C) return; const r = g.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * C.W;
-        const i = Math.round(C.si + (px - 64) / Math.max(1, C.W - 78) * (C.ei - C.si)); if (i >= C.si && i <= C.ei) show(i); else hide(); });
-      g.addEventListener("pointerleave", hide);
+      const g = $(id); g.style.cursor = "crosshair"; g.style.touchAction = "pan-y";
+      g.addEventListener("pointerdown", (e) => { if (!C || e.button !== 0) return; const { px, i } = idxAt(g, e); drag = { g, px0: px, i0: clampI(i), moved: false }; try { g.setPointerCapture(e.pointerId); } catch (er) {} });
+      g.addEventListener("pointermove", (e) => { if (!C) return; const { px, i } = idxAt(g, e);
+        if (drag && drag.g === g) { if (Math.abs(px - drag.px0) > 6) drag.moved = true; if (drag.moved) drawSel(drag.i0, clampI(i)); }
+        if (i >= C.si && i <= C.ei) show(i); else if (!drag) hide(); });
+      g.addEventListener("pointerup", (e) => { if (!drag || drag.g !== g) return; const d = drag; drag = null; if (!C) return;
+        C.sel.forEach((s) => s.setAttribute("visibility", "hidden"));
+        if (!d.moved) return; const b = clampI(idxAt(g, e).i), a = Math.min(d.i0, b), z = Math.max(d.i0, b);
+        if (z - a < 5) return; zoom = [dates[a], dates[z]]; saveS(); render(); });
+      g.addEventListener("pointercancel", () => { drag = null; if (C) C.sel.forEach((s) => s.setAttribute("visibility", "hidden")); });
+      g.addEventListener("dblclick", () => { if (!zoom) return; zoom = null; saveS(); render(); });
+      g.addEventListener("pointerleave", () => { if (!drag) hide(); });
       g.addEventListener("keydown", (e) => { if (!C || !["ArrowLeft", "ArrowRight", "Escape"].includes(e.key)) return; e.preventDefault(); if (e.key === "Escape") return hide();
         const step = e.shiftKey ? 30 : 1; show(Math.max(C.si, Math.min(C.ei, (tipI ?? C.ei) + (e.key === "ArrowLeft" ? -step : step)))); });
       g.addEventListener("blur", hide);
     });
-    RANGES.forEach(([n, y]) => { const b = el("button", { class: "chip", type: "button" }, n); b.dataset.y = String(y); b.addEventListener("click", () => { range = y; saveS(); render(); }); $("sRange").appendChild(b); });
+    RANGES.forEach(([n, y]) => { const b = el("button", { class: "chip", type: "button" }, n); b.dataset.y = String(y); b.addEventListener("click", () => { range = y; zoom = null; saveS(); render(); }); $("sRange").appendChild(b); });
+    { const b = el("button", { class: "chip", type: "button" }, "확대 해제"); b.dataset.y = "zoom"; b.addEventListener("click", () => { zoom = null; saveS(); render(); }); $("sRange").appendChild(b); }
     HS.forEach(([n, k]) => { const b = el("button", { class: "chip", type: "button" }, n); b.dataset.h = k; b.addEventListener("click", () => { hk = k; saveS(); render(); }); $("sHeight").appendChild(b); });
     let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 150); });
     render();
