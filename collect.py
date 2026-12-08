@@ -185,6 +185,19 @@ def fetch_usdt_dom(con):
     return ", ".join(msgs)
 
 
+# ---------------------------------------------------------------- 수집: 스테이블코인 전체 시가총액 (DefiLlama, 키 없음) — 2026-12-08 추가
+# 스테이블코인 비율 채널(BTC 시총 ÷ 스테이블코인 시총)용. 전체 이력을 한 번에 주므로 매번 통째로 덮어씀(가벼움, 약 3,300일)
+def fetch_stablecoins(con):
+    data, _ = http_json("https://stablecoins.llama.fi/stablecoincharts/all")
+    rows = []
+    for r in data:
+        tot = sum(v for v in (r.get("totalCirculatingUSD") or {}).values() if isinstance(v, (int, float)))
+        if tot > 0:
+            rows.append((ds(datetime.fromtimestamp(int(r["date"]), timezone.utc).date()), tot))
+    put(con, "stable_mcap", rows)
+    return f"{len(rows)}일 (~{rows[-1][0] if rows else '-'}, 최신 ${rows[-1][1] / 1e9:,.1f}B)" if rows else "0일"
+
+
 # ---------------------------------------------------------------- 수집: 공포탐욕지수
 def fetch_fng(con):
     data, _ = http_json("https://api.alternative.me/fng/?limit=0&format=json")
@@ -746,6 +759,10 @@ META = {
     "aaa_yield": ("Aaa 회사채 금리", "%", "채권", "무디스 Aaa 등급 회사채 수익률 (FRED DAAA). 우량 회사채 금리", 2),
     "baa_spread": ("신용 스프레드 (Baa-10년물)", "%p", "채권", "무디스 Baa 회사채 금리 - 10년물 국채 금리 (FRED BAA10Y). 벌어지면 시장이 기업 부도 위험을 크게 봄(위험회피)", 2),
     "usdt_dom": ("테더 도미넌스 (USDT.D)", "%", "심리", "USDT 시가총액 ÷ 전체 암호화폐 시가총액. 오르면 돈이 코인에서 빠져 달러(테더)로 대피하는 중 = 위험회피, 내리면 위험선호. 비트코인과 반대로 움직이는 편 (Coin Metrics USDT 시총 ÷ CoinMarketCap 전체 시총, 2017~)", 2),
+    "stable_ratio": ("스테이블코인 비율 (BTC 시총 ÷ 스테이블코인 시총)", "배", "심리", "비트코인 시가총액 ÷ 스테이블코인 전체 시가총액. 높을수록 대기 자금(스테이블코인)에 비해 비트코인이 비싼 상태, 낮을수록 살 돈이 많이 쌓인 상태. 스테이블코인 시총은 DefiLlama(달러 외 페그 포함 합계), 2020-04 이전엔 DefiLlama가 빠뜨린 몫이 커서 Coin Metrics USDT 시총과 비교해 큰 값을 씀 (2017~)", 2),
+    "stable_ratio_rsi": ("스테이블코인 비율 RSI (14일)", "", "심리", "스테이블코인 비율의 14일 RSI(와일더 방식, 0~100). 70 위는 비트코인이 대기 자금 대비 빠르게 비싸진 과매수, 30 아래는 빠르게 싸진 과매도. 스테이블코인 비율 채널 카드의 점 색이 이 값", 1),
+    "stable_ratio_rsi_ema": ("스테이블코인 비율 RSI EMA (14일)", "", "심리", "스테이블코인 비율 RSI의 14일 지수이동평균(추세선)", 1),
+    "stable_ratio_rsi_sig": ("스테이블코인 비율 RSI 시그널 (9일)", "", "심리", "RSI EMA의 9일 지수이동평균. RSI EMA가 시그널을 위로 뚫으면 상승 전환, 아래로 뚫으면 하락 전환 신호로 봄", 1),
     "tlt": ("미국 장기국채 ETF (TLT)", "USD", "채권", "iShares 20년+ 미국 국채 ETF 종가 (야후 파이낸스). 금리와 반대로 움직임", 2),
     "qlta": ("Aaa-A 회사채 ETF (QLTA)", "USD", "채권", "iShares Aaa-A 등급 회사채 ETF 종가 (야후 파이낸스). 참고 차트(S&P 500 vs AAA 회사채)에 쓰인 ETF", 2),
     "corr_btc_tlt_3m": ("BTC-장기국채 상관계수 (3개월)", "", "채권", "비트코인과 TLT의 일간 수익률 상관계수, 최근 60거래일. +1이면 같이 움직임, -1이면 반대, 0 근처면 무관. 그날까지의 데이터만 사용", 2),
@@ -774,6 +791,40 @@ def sma(arr, n):
             s -= q.pop(0)
         if len(q) == n:
             out[i] = s / n
+    return out
+
+
+def ema(arr, n):
+    """지수이동평균. None은 건너뛰고 직전 값 유지(그날은 None)"""
+    out, k, e = [None] * len(arr), 2 / (n + 1), None
+    for i, v in enumerate(arr):
+        if v is None:
+            continue
+        e = v if e is None else e + k * (v - e)
+        out[i] = e
+    return out
+
+
+def rsi_wilder(arr, n=14):
+    """와일더 RSI(0~100). 값이 끊기면(None) 그 날은 None, 다음 값과 직전 값으로 이어서 계산"""
+    out, prev, ag, al, cnt, gs, ls = [None] * len(arr), None, None, None, 0, 0.0, 0.0
+    for i, v in enumerate(arr):
+        if v is None:
+            continue
+        if prev is not None:
+            ch = v - prev
+            g, l = max(ch, 0.0), max(-ch, 0.0)
+            if ag is None:
+                cnt += 1
+                gs += g
+                ls += l
+                if cnt == n:
+                    ag, al = gs / n, ls / n
+            else:
+                ag, al = (ag * (n - 1) + g) / n, (al * (n - 1) + l) / n
+            if ag is not None:
+                out[i] = 100.0 if al == 0 else 100 - 100 / (1 + ag / al)
+        prev = v
     return out
 
 
@@ -1035,6 +1086,13 @@ def export(con):
     # 테더 도미넌스(%) = USDT 시총 ÷ 전체 암호화폐 시총 (둘 다 그날 값이 있을 때만)
     um, tm = raw.get("usdt_mcap", {}), raw.get("total_mcap", {})
     S["usdt_dom"] = [um[x] / tm[x] * 100 if x >= USDT_DOM_START and x in um and x in tm and tm[x] else None for x in dates]
+    # 스테이블코인 비율 = BTC 시총 ÷ 스테이블코인 시총 (2026-12-08). DefiLlama 초기값은 USDT도 덜 잡혀 있어 USDT 시총과 비교해 큰 값 사용
+    sm = raw.get("stable_mcap", {})
+    stab = [max(sm.get(x) or 0, um.get(x) or 0) if x >= USDT_DOM_START else 0 for x in dates]
+    S["stable_ratio"] = [mc / st if mc and st else None for mc, st in zip(mcap, stab)]
+    S["stable_ratio_rsi"] = rsi_wilder(S["stable_ratio"], 14)
+    S["stable_ratio_rsi_ema"] = ema(S["stable_ratio_rsi"], 14)
+    S["stable_ratio_rsi_sig"] = ema(S["stable_ratio_rsi_ema"], 9)
 
     # 롤링 상관계수: 채권 거래일끼리 수익률을 맞춰 계산(비트코인도 같은 두 날짜 사이 수익률).
     # 그 거래일에 값을 적고 다음 거래일 전까지 그대로 채움. 그날까지의 데이터만 사용.
@@ -1237,7 +1295,7 @@ def main():
     if n:
         print(f"[OK]   옵션 과거치(체결 기준) 병합: {n}개 값")
     if "--export" not in sys.argv:
-        for name, fn in [("Coin Metrics", fetch_coinmetrics), ("이더리움", fetch_eth), ("테더 도미넌스", fetch_usdt_dom), ("공포탐욕", fetch_fng),
+        for name, fn in [("Coin Metrics", fetch_coinmetrics), ("이더리움", fetch_eth), ("테더 도미넌스", fetch_usdt_dom), ("스테이블코인(DefiLlama)", fetch_stablecoins), ("공포탐욕", fetch_fng),
                          ("선물(바이낸스→OKX)", fetch_derivs), ("bitcoin-data.com", fetch_bgd), ("blockchain.com", fetch_blockchain), ("옵션(Deribit)", fetch_options),
                          ("연준 FRED", fetch_fred), ("야후 채권·주식", fetch_yahoo)]:
             try:

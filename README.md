@@ -133,3 +133,14 @@
   - 날짜: 매일 수집이 00:0x UTC(09시 KST)에 그때 값을 그날 날짜로 저장하므로, UTC 날짜 X의 체결로 만든 값을 **X+1 날짜**로 넣음.
   - 한계: 선물 프리미엄 무시(지수가격 사용), 호가가 아닌 체결 IV라 매일 값(호가 mark_iv 기준)보다 출렁임이 큼.
 - **온라인판 반영 방법**: CSV를 저장소에 넣고 `collect.py`의 `merge_options_backfill`이 실행할 때마다 DB에 병합(`INSERT OR IGNORE` → 이미 있는 날짜 = 매일 수집 값이 우선). 온라인판 DB는 `db` 브랜치에 따로 있고 Actions가 매일 강제 덮어쓰므로, 그 DB를 직접 고치는 것보다 저장소 파일 + 병합이 PC·온라인 모두 같은 값이 되고 다시 만들기도 쉬움.
+
+## 대시보드 카드형 화면 (2026-12-08, dashboard.html)
+- 첫 화면: 왼쪽 분류 메뉴(지표 그룹 + 종합 리스크·분석 도구) + 카드 격자(미리보기·제목·설명·최신값). 카드를 누르면 오른쪽에 차트 하나만 크게 + 아래 설명·보는 법·데이터 출처.
+- 주소: `#/` 전체, `#/c/<분류>`, `#/m/<지표키>`(가격+아래 지표 차트), `#/p/<전용 카드>`(risk·bear·whale·opt·bond·macro-<프리셋>·stable·cond·gloss). 브라우저 뒤로 가기로 목록 복귀.
+- 새 지표는 collect.py META에 넣기만 하면 그 그룹 분류에 카드가 저절로 생김. 보는 법·출처 문장은 dashboard.html 맨 아래 카드형 화면 코드의 `HOW`·`SRC_RULES`에 추가.
+
+## 스테이블코인 비율 채널 (2026-12-08, dashboard.html "스테이블코인 비율 채널" 카드)
+- 비율 = 비트코인 시가총액(Coin Metrics CapMrktCurUSD) ÷ 스테이블코인 전체 시가총액(DefiLlama `stablecoins.llama.fi/stablecoincharts/all`, 키 없음, 달러 외 페그 포함 합계). collect.py `fetch_stablecoins`가 매일 전체 이력을 받아 `stable_mcap`에 덮어씀. 2017-01부터 계산.
+- DefiLlama는 2020년 초까지 USDT를 덜 잡고 있어 그날 값과 Coin Metrics USDT 시총 중 큰 값을 씀.
+- RSI = 와일더 14일, EMA = RSI의 14일 지수이동평균, 시그널 = EMA의 9일 지수이동평균(`stable_ratio_rsi`·`_ema`·`_sig`). 위 차트는 로그 가격 점을 RSI로 칠함(20 이하 파랑 → 40 초록 → 60 주황 → 80 이상 빨강), 아래는 RSI·EMA·시그널과 70/30 기준선.
+- 외부 사이트(Alphractal Stablecoin Ratio Channel)를 참고한 자체 버전이라 숫자·모양이 같지 않음.
