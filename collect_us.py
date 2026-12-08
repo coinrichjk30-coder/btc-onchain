@@ -157,10 +157,12 @@ def fetch_fred(sid, mult=1):
 def fetch_shiller():
     """datasets/s-and-p-500 (쉴러 교수 데이터 사본, 월간 1871~): CAPE, 실적 기준 PER, 이익수익률."""
     txt = get("https://raw.githubusercontent.com/datasets/s-and-p-500/main/data/data.csv")
-    cape, pe, ey = [], [], []
+    cape, pe, ey, px = [], [], [], []
     for r in csv.DictReader(io.StringIO(txt)):
         d = date.fromisoformat(r["Date"])
         try:
+            if r["SP500"]:
+                px.append((d, float(r["SP500"])))
             if r["PE10"]:
                 cape.append((d, float(r["PE10"])))
             if r["Earnings"] and r["SP500"]:
@@ -169,7 +171,7 @@ def fetch_shiller():
                 ey.append((d, 100 / p))
         except ValueError:
             pass
-    return cape, pe, ey
+    return cape, pe, ey, px
 
 
 def main():
@@ -209,7 +211,10 @@ def main():
         series["buffett"].update(name="버핏 지표(시가총액÷GDP)", src="FRED NCBEILQ027S ÷ GDP (발표 지연 166일 반영)")
 
     try:
-        cape, pe, ey = fetch_shiller()
+        cape, pe, ey, px = fetch_shiller()
+        # 월평균 주가(1871~) — ROI 비교의 1920년대 등 오래된 사례용 (2026-12-09). 그달 평균이라 그달 1일 날짜로 둠
+        series["spxm"] = pts_series(px, 0)
+        series["spxm"].update(name="S&P 500 월평균(쉴러, 1871~)", src="쉴러 교수 데이터 SP500(월평균 주가)")
         series["cape"] = pts_series(cape, 30)
         series["cape"].update(name="쉴러 PER(CAPE)", src="쉴러 교수 데이터(datasets/s-and-p-500 사본, 발표 지연 30일 반영)")
         series["pe"] = pts_series(pe, 90)

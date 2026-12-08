@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>미국 증시 ROI 비교</title>
+<!-- 사건 기준 수익률 비교 (2026-12-09). 같은 사건(첫 금리 인상, 약세장 바닥 등)이 일어난 날을 0일로 맞춰 과거 사례의 주가 경로를 겹쳐 봄. 데이터는 us.html과 같은 data/us.js -->
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
+  --cur: #eb6834; --med: #0b0b0b; --faint: rgba(11,11,11,0.13);
+  --up: #c62f2f; --down: #2a64c6; --wash: rgba(11,11,11,0.04); --accent: #2a78d6; --bv: #7a5bd6; --hit: rgba(27,175,122,0.16); --hit-strong: #1baf7a;
+  --s1: #2a78d6; --s2: #1baf7a; --s3: #d9a514; --s4: #c2477f; --s5: #7a5bd6; --s6: #3fa7b5; --s7: #8c6d46; --s8: #6b8e23; --s9: #b0413e; --s10: #5a6acf; --s11: #2f8f5b; --s12: #a35bb8;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+    --cur: #f07a45; --med: #f0efec; --faint: rgba(255,255,255,0.14);
+    --up: #ef6b6b; --down: #5b9cf0; --wash: rgba(255,255,255,0.05); --accent: #3987e5; --bv: #9d84ec; --hit: rgba(25,158,112,0.22); --hit-strong: #199e70;
+    --s1: #3987e5; --s2: #22c08a; --s3: #e6b532; --s4: #e0609a; --s5: #9d84ec; --s6: #4fc0cf; --s7: #b08b5c; --s8: #8fb83a; --s9: #e0605c; --s10: #7d8bea; --s11: #3fb377; --s12: #c17ad6;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 20px 16px 60px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 16px; }
+h1 { font-size: 20px; margin: 0; } h1 a { color: inherit; text-decoration: none; }
+h2 { font-size: 15px; margin: 0 0 10px; }
+.sub { color: var(--ink-2); font-size: 13px; }
+nav a { color: var(--ink-2); text-decoration: none; margin-right: 12px; font-size: 14px; }
+nav a.on { color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--accent); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+label.inl { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-2); font-size: 13px; }
+select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 5px 8px; }
+button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover { background: var(--wash); }
+button.chip { border-radius: 999px; font-size: 12px; padding: 3px 10px; display: inline-flex; align-items: center; gap: 6px; }
+button.chip.off { opacity: .45; text-decoration: line-through; }
+button.chip i { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
+button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; }
+.side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 4px 4px 12px 0; }
+.side a { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; color: var(--ink-2); text-decoration: none; font-size: 14px; }
+.side a:hover { background: var(--wash); color: var(--ink); }
+.side a.on { background: var(--wash); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.side a .n { color: var(--muted); font-size: 12px; font-weight: 400; }
+.side .subl { margin: 2px 0 8px 10px; border-left: 1px solid var(--grid); }
+.side .subl a { font-size: 13px; padding: 5px 10px; border-radius: 0 6px 6px 0; }
+.side .subl a.on { box-shadow: inset 2px 0 0 var(--accent); color: var(--accent); }
+.homehead { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 12px; flex-wrap: wrap; } .homehead h2 { font-size: 18px; margin: 0; white-space: nowrap; }
+.sechead { font-weight: 600; font-size: 15px; margin: 22px 0 10px; display: flex; gap: 10px; align-items: baseline; }
+.sechead:first-child { margin-top: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.ccard { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; color: inherit; text-decoration: none; transition: border-color .12s, transform .12s; }
+.ccard:hover { border-color: var(--accent); transform: translateY(-2px); }
+.ccard .pv { height: 110px; background: var(--wash); border-bottom: 1px solid var(--border); }
+.ccard .pv svg { display: block; width: 100%; height: 100%; }
+.ccard .bd { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.ccard .tt { font-weight: 600; font-size: 14px; line-height: 1.35; }
+.ccard .ds { color: var(--ink-2); font-size: 12px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ccard .ft { margin-top: auto; padding-top: 4px; display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ccard .ft b { font-weight: 600; }
+.badge { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--axis); color: var(--ink-2); white-space: nowrap; }
+.badge.bv { border-color: var(--bv); color: var(--bv); }
+.badge.live { border-color: var(--cur); color: var(--cur); }
+.dhead { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; } .dhead h2 { font-size: 18px; margin: 0; }
+.dtitle { display: flex; flex-direction: column; } .crumb { color: var(--muted); font-size: 12px; }
+.crumb a { color: var(--muted); text-decoration: none; }
+.chartwrap { position: relative; }
+.chartwrap svg { display: block; width: 100%; user-select: none; cursor: crosshair; }
+svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.14); display: none; z-index: 5; min-width: 190px; }
+.tip .d { color: var(--ink-2); margin-bottom: 4px; } .tip .r { display: flex; align-items: center; gap: 6px; white-space: nowrap; } .tip .r b { font-variant-numeric: tabular-nums; margin-left: auto; padding-left: 10px; }
+.tip .k { display: inline-block; width: 12px; height: 3px; border-radius: 2px; }
+.summary { font-size: 15px; margin: 4px 0 12px; line-height: 1.6; } .summary b { font-variant-numeric: tabular-nums; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13px; }
+th, td { padding: 6px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--grid); }
+th { color: var(--ink-2); font-weight: 500; font-size: 12px; }
+th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+tr.sum td { font-weight: 600; background: var(--wash); }
+tr.cur td { color: var(--cur); }
+tr.cur td.pos, tr.cur td.neg { font-weight: 600; }
+td.sep, th.sep { border-left: 1px solid var(--grid); }
+.pos { color: var(--up); } .neg { color: var(--down); }
+.note { color: var(--muted); font-size: 12px; margin-top: 8px; line-height: 1.6; }
+.info h3 { font-size: 14px; margin: 14px 0 4px; } .info h3:first-child { margin-top: 0; }
+.info p { margin: 0; color: var(--ink-2); line-height: 1.7; }
+@media (max-width: 820px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .side { position: static; max-height: none; display: flex; overflow-x: auto; gap: 4px; padding: 0 0 6px; }
+  .side a { white-space: nowrap; padding: 6px 10px; } .side .subl, .side .hr { display: none; }
+}
+</style>
+<script src="data/us.js"></script>
+</head>
+<body>
+<div class="wrap" id="app">
+  <header>
+    <h1><a href="#/">미국 증시 ROI 비교</a></h1>
+    <nav><a href="us.html">체크리스트</a><a href="us_roi.html" class="on">ROI 비교</a></nav>
+    <span class="sub" id="updated"></span>
+  </header>
+  <div class="layout">
+    <aside class="side" id="side" aria-label="비교 분류"></aside>
+    <main id="main">
+      <div id="homeView">
+        <div class="homehead"><h2 id="homeTitle">전체 비교</h2><span class="sub" id="homeCount"></span></div>
+        <div id="grid"></div>
+        <p class="note">같은 사건이 일어난 날을 0일로 맞추고, 그날 종가를 0%로 해서 과거 사례들의 주가 경로를 겹쳐 봐요. 미리보기 그림: <b style="color:var(--cur)">주황 = 지금 진행 중인 사례</b>, 검은 선 = 과거 사례 중앙값, 회색 = 각 사례.</p>
+      </div>
+
+      <div id="detailView" hidden>
+        <div class="dhead">
+          <button type="button" id="backBtn">← 목록으로</button>
+          <div class="dtitle"><span class="crumb" id="dCrumb"></span><h2 id="dTitle"></h2></div>
+        </div>
+        <section class="card">
+          <div class="row" style="justify-content:space-between">
+            <div class="row">
+              <label class="inl">자산 <select id="assetSel"></select></label>
+              <label class="inl" title="기준일 전 구간도 그려서 사건 전에 얼마나 올랐/내렸는지 봐요">이전 <select id="preSel">
+                <option value="0">없음</option><option value="30">1개월</option><option value="91">3개월</option><option value="182">6개월</option><option value="365">1년</option><option value="730">2년</option></select></label>
+              <label class="inl">이후 <select id="hSel">
+                <option value="91">3개월</option><option value="182">6개월</option><option value="365">1년</option><option value="730">2년</option><option value="1095">3년</option><option value="1826">5년</option><option value="2557">7년</option><option value="3652">10년</option></select></label>
+              <label class="inl"><input type="checkbox" id="logChk"> 로그 축</label>
+            </div>
+            <div class="row"><span class="sub">차트 높이</span><span class="row" id="hBtns"></span></div>
+          </div>
+          <div class="chips" id="chips"></div>
+          <div class="chartwrap" id="chartWrap"><svg id="chart" aria-label="사건 기준 수익률 비교 차트"></svg><div class="tip" id="tip"></div></div>
+          <p class="note" id="chartNote"></p>
+        </section>
+        <section class="card">
+          <h2 id="resH">사례별 수익률</h2>
+          <div class="summary" id="summary"></div>
+          <div class="tablewrap"><table id="resTbl"></table></div>
+          <p class="note">수익률 = 그날 종가 ÷ 기준일 종가(기준일이 휴장이면 직전 거래일) − 1. 배당 제외 지수 기준(ETF는 분배금 반영). <b>최대 하락·최대 상승</b> = 기준일부터 「이후」 기간 안에서. <b>기준선</b> = 같은 자산을 아무 날에나 샀을 때 같은 기간 수익률(중앙값·상승 확률). 과거 통계일 뿐 미래를 보장하지 않아요.</p>
+        </section>
+        <section class="card" id="extraCard" hidden><h2 id="extraH"></h2><div class="tablewrap" id="extraBody"></div></section>
+        <section class="card info" id="info"></section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+const RAW = (window.US_DATA || {}).series || {};
+const DAY = 86400000;
+const G0 = Date.UTC(1871, 0, 1) / DAY;            // 날짜 축 시작(쉴러 월간 자료가 1871년부터)
+const dayNum = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DAY;
+let GN = 0;
+for (const s of Object.values(RAW)) {
+  let last = s.pts ? dayNum(s.pts[s.pts.length - 1][0]) : dayNum(s.start) + s.v.length - 1;
+  if (!s.pts) { let k = s.v.length - 1; while (k > 0 && s.v[k] == null) k--; last = dayNum(s.start) + k; }
+  GN = Math.max(GN, last - G0 + 1);
+}
+const isoOf = (i) => new Date((G0 + i) * DAY).toISOString().slice(0, 10);
+const idxOf = (iso) => dayNum(iso) - G0;
+const NaNarr = () => new Float64Array(GN).fill(NaN);
+const cache = {}, obsCache = {};
+function S(key) {                                  // 하루 간격으로 펼침, 빈 날은 직전 값
+  if (cache[key]) return cache[key];
+  const s = RAW[key], a = NaNarr(), ob = new Uint8Array(GN);
+  if (s) {
+    if (s.pts) {
+      for (let k = 0; k < s.pts.length; k++) {
+        const i0 = dayNum(s.pts[k][0]) - G0, i1 = k + 1 < s.pts.length ? dayNum(s.pts[k + 1][0]) - G0 : GN;
+        for (let i = Math.max(0, i0); i < Math.min(GN, i1); i++) a[i] = s.pts[k][1];
+        if (i0 >= 0 && i0 < GN) ob[i0] = 1;
+      }
+    } else {
+      const o = dayNum(s.start) - G0; let last = NaN, lastI = -1;
+      for (let k = 0; k < s.v.length; k++) {
+        const i = o + k; if (i < 0 || i >= GN) continue;
+        if (s.v[k] != null) { last = s.v[k]; lastI = i; ob[i] = 1; }
+        if (lastI >= 0 && i - lastI <= 10) a[i] = last;
+      }
+      for (let i = lastI + 1; i < GN && i - lastI <= 6; i++) a[i] = last;
+    }
+  }
+  obsCache[key] = ob;
+  return (cache[key] = a);
+}
+const OBS = (key) => (S(key), obsCache[key]);
+const lastValid = (a) => { for (let i = GN - 1; i >= 0; i--) if (!isNaN(a[i])) return i; return -1; };
+const firstValid = (a) => { for (let i = 0; i < GN; i++) if (!isNaN(a[i])) return i; return -1; };
+const chgPct = (a, n) => { const o = NaNarr(); for (let i = n; i < GN; i++) o[i] = (a[i] / a[i - n] - 1) * 100; return o; };
+function rollMin(a, n) { const o = NaNarr(), dq = []; for (let i = 0; i < GN; i++) { if (!isNaN(a[i])) { while (dq.length && a[dq[dq.length - 1]] >= a[i]) dq.pop(); dq.push(i); } while (dq.length && dq[0] <= i - n) dq.shift(); if (dq.length && !isNaN(a[i])) o[i] = a[dq[0]]; } return o; }
+const smaCal = (a, n) => { const o = NaNarr(); let sum = 0, cnt = 0; for (let i = 0; i < GN; i++) { if (!isNaN(a[i])) { sum += a[i]; cnt++; } if (i >= n && !isNaN(a[i - n])) { sum -= a[i - n]; cnt--; } o[i] = cnt >= n * 0.6 ? sum / cnt : NaN; } return o; };
+function smaObs(key, n) { const a = S(key), ob = OBS(key), o = NaNarr(), q = []; let sum = 0, last = NaN; for (let i = 0; i < GN; i++) { if (ob[i] && !isNaN(a[i])) { q.push(a[i]); sum += a[i]; if (q.length > n) sum -= q.shift(); last = q.length === n ? sum / n : NaN; } o[i] = last; } return o; }
+const memo = {}; const M = (k, f) => memo[k] || (memo[k] = f());
+const fed = () => M("fed", () => { const u = S("fed_u"), t = S("fed_t"), o = NaNarr(); for (let i = 0; i < GN; i++) o[i] = isNaN(u[i]) ? t[i] : u[i]; return o; });
+const LAST = Math.max(lastValid(S("spx")), lastValid(S("ixic")));   // 데이터 마지막 날
+// 신호가 켜진 구간의 첫날만 (gap일 안에 다시 켜지면 같은 구간)
+function firsts(test, from, gap) { const out = []; let last = -1e9; for (let i = Math.max(1, from || 0); i <= LAST; i++) { if (!test(i)) continue; if (i - last > gap) out.push(i); last = i; } return out; }
+const recWithin = (i, n) => { const r = S("usrec"); let seen = false; for (let j = i; j <= Math.min(i + n, GN - 1); j++) { if (isNaN(r[j])) return seen ? true : null; if (r[j] >= 1) return true; } return i + n <= lastValid(r) ? false : null; };
+
+// ---------- 사건 목록 만들기
+function fedChanges(dir) {   // dir +1 인상, −1 인하: [변경일]
+  const f = fed(), out = [], i0 = idxOf("1982-09-28");
+  for (let i = i0 + 1; i <= LAST; i++) if (!isNaN(f[i]) && !isNaN(f[i - 1]) && dir * (f[i] - f[i - 1]) > 0.01) out.push(i);
+  return out;
+}
+// 1983년 전 첫 인상: 연준 할인율 인상일(널리 인용되는 날짜). 1928년은 Bravos가 1929년 붕괴 비유에 씀
+const OLD_HIKES = [["1928-02-03", "1928 (할인율)"], ["1955-04-14", "1955 (할인율)"], ["1958-08-15", "1958 (할인율)"], ["1963-07-17", "1963 (할인율)"], ["1967-11-20", "1967 (할인율)"], ["1971-07-16", "1971 (할인율)"], ["1977-08-31", "1977 (할인율)"], ["1980-09-26", "1980 (할인율)"]];
+const ymd = (i) => isoOf(i);
+const yr = (i) => isoOf(i).slice(0, 4);
+const recTag = (i, n) => { const r = recWithin(i, n); return r == null ? "" : r ? " · 침체 동반" : " · 침체 없음"; };
+function bearEpisodes(key, th) {   // 고점 대비 th% 넘게 빠진 구간: {peak, cross, trough, recover, dd}
+  const a = S(key), ob = OBS(key), out = []; let ath = -Infinity, athI = -1, cur = null;
+  for (let i = 0; i <= LAST; i++) {
+    if (!ob[i] || isNaN(a[i])) continue;
+    if (a[i] > ath) { if (cur) { cur.recover = i; out.push(cur); cur = null; } ath = a[i]; athI = i; continue; }
+    const dd = a[i] / ath - 1;
+    if (!cur && dd <= -th / 100) cur = { peak: athI, cross: i, trough: i, low: a[i], recover: -1 };
+    if (cur && a[i] < cur.low) { cur.low = a[i]; cur.trough = i; }
+  }
+  if (cur) out.push(cur);
+  out.forEach((e) => (e.dd = e.low / a[e.peak] - 1));
+  return out;
+}
+function bearCycles(key) {   // 업계 표준 정의: 직전 고점 대비 −20%면 약세장, 바닥에서 +20%면 끝(새 강세장). {peak, cross, trough, end, dd}
+  const a = S(key), ob = OBS(key), out = []; let mode = "bull", peak = -Infinity, peakI = -1, cur = null;
+  for (let i = 0; i <= LAST; i++) {
+    if (!ob[i] || isNaN(a[i])) continue; const v = a[i];
+    if (mode === "bull") { if (v > peak) { peak = v; peakI = i; } else if (v <= peak * 0.8) { mode = "bear"; cur = { peak: peakI, cross: i, trough: i, low: v, end: -1 }; } }
+    else { if (v < cur.low) { cur.low = v; cur.trough = i; } else if (v >= cur.low * 1.2) { cur.end = i; out.push(cur); cur = null; mode = "bull"; peak = v; peakI = i; } }
+  }
+  if (cur) out.push(cur);
+  out.forEach((e) => (e.dd = e.low / a[e.peak] - 1));
+  return out;
+}
+function electionDays(mod) { const out = []; for (let y = 1928; y <= 2028; y++) { if (y % 4 !== mod) continue; const d1 = new Date(Date.UTC(y, 10, 1)); const dow = d1.getUTCDay(); const firstMon = 1 + ((8 - dow) % 7); out.push([Date.UTC(y, 10, firstMon + 1) / DAY - G0, String(y)]); } return out.filter(([i]) => i <= LAST); }
+const ev = (i, label, extra) => Object.assign({ i, label }, extra || {});
+
+const CATS = [["fed", "연준·금리"], ["bubble", "버블·과열"], ["shock", "하락·위기"], ["trend", "추세"], ["pol", "정치·계절성"]];
+const ASSETS = [["spx", "S&P 500 (1928~)"], ["ixic", "나스닥 종합 (1971~)"], ["qqq", "나스닥100 QQQ (1999~)"], ["soxx", "반도체 SOXX (2001~)"], ["iwm", "러셀2000 IWM (2000~)"], ["gold", "금 (2000~)"], ["tlt", "미국채 20년+ TLT (2002~)"], ["dxy", "달러지수 (1971~)"], ["kospi", "코스피 (1996~)"], ["spxm", "S&P 500 월평균 (1871~)"]];
+const aName = (k) => (ASSETS.find((a) => a[0] === k) || [k, k])[1].replace(/ \(.*\)$/, "");
+
+const CARDS = [
+  // ───── 연준·금리
+  { id: "firsthike", cat: "fed", title: "역대 첫 금리 인상 이후", asset: "spx", H: 730, pre: 182,
+    bravos: [29, "가장 많이 쓰는 비교예요. '1999년 6월 첫 인상 → 9개월 뒤 나스닥 고점, 18개월 뒤 침체', '1928년 인상 → 1929년 붕괴'를 들어 '고점은 인상 6~18개월 뒤'라고 봐요. '인상 직후엔 오히려 더 오른다(1928·1999)'는 단서도 붙여요. 금은 인상기에 약했다(2017·2022)고도 써요."],
+    desc: "1년 넘게 인상이 없다가 처음 금리를 올린 날. 2026년 9월 인상이 지금 진행 중인 사례예요.",
+    events: () => [...OLD_HIKES.map(([d, l]) => ev(idxOf(d), l)), ...(() => { const ch = fedChanges(1), out = []; let last = -1e9; for (const i of ch) { if (i - last > 365 && i > idxOf("1983-09-30")) out.push(ev(i, yr(i))); last = i; } return out; })()],
+    how: "1983년 이후는 연준 기준금리 목표치가 실제로 오른 날(FRED)이고, 그 전은 연준 할인율을 올린 날이에요. 자산을 나스닥으로 바꾸면 1999년 사례(인상 뒤 9개월 더 오르다 붕괴)를 볼 수 있고, 금으로 바꾸면 2004년 이후 사례만 나와요(금 자료 2000~)." },
+  { id: "firstcut", cat: "fed", title: "역대 첫 금리 인하 이후 (침체 동반 vs 없음)", asset: "spx", H: 730, pre: 182,
+    bravos: [29, "'인하가 이어지는 동안은 강세장(인하 그룹 평균 약 15개월)', '첫 인하 뒤 1년간 30년물이 오히려 올랐다(채권 자경단)'처럼 써요."],
+    desc: "1년 넘게 인하가 없다가 처음 금리를 내린 날. 그 뒤 1년 안에 침체가 왔는지에 따라 주가 경로가 크게 갈려요.",
+    events: () => { const ch = fedChanges(-1), out = []; let last = -1e9; for (const i of ch) { if (i - last > 365 && i > idxOf("1983-09-30")) out.push(ev(i, yr(i) + recTag(i, 365))); last = i; } return out; },
+    how: "업계에서 가장 많이 쓰는 비교 중 하나예요. 침체 없는 인하(1995·1998·2019)는 1년 뒤 대부분 올랐고, 침체 동반(2001·2007)은 크게 빠졌어요. 이름 옆 '침체 동반/없음'은 인하 뒤 12개월 안에 NBER 침체가 시작됐는지예요(결과를 알고 붙인 표시)." },
+  { id: "lasthike", cat: "fed", title: "마지막 금리 인상(인상 사이클 끝) 이후", asset: "spx", H: 730, pre: 182,
+    desc: "인상 뒤 1년 넘게 추가 인상이 없었던 마지막 인상일. '연준이 멈추면 주식이 좋다'는 업계의 단골 비교.",
+    events: () => { const ch = fedChanges(1), out = []; for (let k = 0; k < ch.length; k++) { const i = ch[k], nx = ch[k + 1]; if ((nx == null || nx - i > 365) && i + 365 <= LAST && i > idxOf("1983-09-30")) out.push(ev(i, yr(i) + recTag(i, 730))); } return out; },
+    how: "'마지막 인상'은 1년이 지나야 확정돼서, 그 시점엔 알 수 없는 사건이에요(사후 정의). 2000년·2006년처럼 마지막 인상 뒤 1~2년 안에 약세장이 온 경우와 1995·2019년처럼 강세가 이어진 경우가 섞여 있어요." },
+  { id: "curveinv", cat: "fed", title: "장단기 금리차(10년−2년) 첫 역전 이후", asset: "spx", H: 1095, pre: 182,
+    desc: "10년물이 2년물 아래로 처음 내려간 날(직전 1년 역전 없음). '역전 뒤 1~2년 안에 침체'의 출발점.",
+    events: () => { const t = S("t10y2y"), mn = rollMin(t, 365); return firsts((i) => t[i] < 0, idxOf("1977-01-01"), 365).filter((i) => !(mn[i - 1] < 0)).map((i) => ev(i, ymd(i) + recTag(i, 730))); },
+    how: "역전 뒤에도 주가는 1년 넘게 오른 경우가 많아요(1998·2005·2019·2022). 그래서 업계에선 '역전 = 바로 매도'가 아니라 '시계가 돌기 시작'으로 봐요." },
+  { id: "curveuninv", cat: "fed", title: "금리차 역전이 풀린 뒤(다시 플러스) 이후", asset: "spx", H: 730, pre: 182,
+    bravos: [8, "'1년 전 최장 역전이 풀렸다 — 과거(2020·2007·2001·1989·1929)엔 역전 해소 뒤 1년 안에 침체'(2025-12)."],
+    desc: "역전(0 아래)이 끝나고 10년−2년 금리차가 다시 +0.1%p 위로 올라선 날.",
+    events: () => { const t = S("t10y2y"), mn = rollMin(t, 365); return firsts((i) => t[i] > 0.1 && mn[i] < -0.1, idxOf("1977-01-01"), 365).map((i) => ev(i, ymd(i) + recTag(i, 365))); },
+    how: "역전이 풀리는 건 대개 연준이 금리를 내려 단기금리가 떨어지기 때문이고, 그때 이미 경기가 꺾이고 있는 경우가 많았어요. 사례가 5~6개뿐이에요." },
+  // ───── 버블·과열
+  { id: "aidotcom", cat: "bubble", title: "AI 붐 vs 닷컴 붐 (나스닥)", asset: "ixic", H: 2557, pre: 0,
+    bravos: [28, "'지금은 2000년이 아니라 1999년', 반도체·나스닥 경로를 닷컴 나스닥에 겹쳐 고점까지 남은 기간을 추정해요. '현재 = 1999년 6월'(2026-06)."],
+    desc: "닷컴 붐의 상징인 넷스케이프 상장(1995-08-09)과 AI 붐의 시작인 ChatGPT 공개(2022-11-30)를 0일로 맞춘 나스닥 경로.",
+    events: () => [ev(idxOf("1995-08-09"), "닷컴: 넷스케이프 상장 1995-08-09"), ev(idxOf("2022-11-30"), "AI: ChatGPT 공개 2022-11-30")],
+    how: "업계에서 자주 보는 겹쳐 그리기예요. 닷컴 나스닥은 넷스케이프 상장 뒤 약 4년 7개월(2000-03) 고점을 찍고 2년 반 동안 −78% 빠졌어요. 기준점을 어디로 잡느냐에 따라 '지금이 몇 년도'인지가 달라지니, 비슷해 보인다는 것 자체를 근거로 삼진 마세요." },
+  { id: "twenties", cat: "bubble", title: "1920년대 vs 지금 (약세장 바닥부터)", asset: "spxm", H: 3652, pre: 0,
+    bravos: [15, "'현재 = 1927년 9월', '지금 주가는 1920년대의 거의 정확한 복제'(2026-10)라며 차트를 겹쳐요. 1923~27년 인하 → 1928~29년 인상 → −80%라는 순서를 강조해요."],
+    desc: "1921년 8월 바닥과 2022년 10월 바닥을 0일로 맞춘 S&P 500. 1929년 고점은 바닥에서 약 8년 뒤예요.",
+    events: () => [ev(idxOf("1921-08-01"), "1920년대: 1921-08 바닥 (월평균)", { asset: "spxm" }), ev(idxOf("1949-06-01"), "전후 강세장: 1949-06 바닥 (월평균)", { asset: "spxm" }), ev(idxOf("1982-08-12"), "1980~90년대: 1982-08-12 바닥", { asset: "spx" }), ev(idxOf("2009-03-09"), "금융위기 뒤: 2009-03-09 바닥", { asset: "spx" }), ev(idxOf("2022-10-12"), "지금: 2022-10-12 바닥", { asset: "spx" })],
+    how: "1928년 전은 일간 자료가 없어 쉴러 교수의 월평균 주가로 그려요(계단 모양). 비교용으로 다른 장기 강세장(1949·1982·2009년 바닥)도 같이 넣었어요 — 지금 경로가 1920년대에만 특별히 닮은 건지 같이 보세요. 이 비교는 자산 선택과 상관없이 사례마다 정해진 자료를 써요." },
+  { id: "rally3y", cat: "bubble", title: "S&P 500 3년 +80% 랠리 이후", asset: "spx", H: 1095, pre: 365,
+    bravos: [9, "'2022년 저점 대비 3년 +84%는 1927년 이후 7번, 그 뒤 고점에서 평균 −35%'(2025-09). 다만 '고점까지 평균 약 15개월 더 올랐다'며 아직 롱이라는 결론이었어요."],
+    desc: "S&P 500이 3년 동안 80% 넘게 오른 첫날(1년 안에 다시 켜지면 같은 사례).",
+    events: () => { const c = chgPct(S("spx"), 1095); return firsts((i) => c[i] >= 80, 0, 365).map((i) => ev(i, ymd(i))); },
+    how: "큰 약세장 뒤 반등(1935·1985·2012)에서도 나와요. 사례 대부분이 이후에도 한동안 더 올랐어요 — '과열'과 '끝'은 다른 얘기예요." },
+  { id: "rally2m", cat: "bubble", title: "2개월 만에 +15% 급등 이후", asset: "spx", H: 730, pre: 182,
+    bravos: [5, "'2개월 +16%는 100년간 1987·1929년뿐'(2026-06)이라며 과열 경고로 썼어요."],
+    desc: "S&P 500이 약 2개월(61일) 동안 15% 넘게 오른 첫날.",
+    events: () => { const c = chgPct(S("spx"), 61); return firsts((i) => c[i] >= 15, 0, 182).map((i) => ev(i, ymd(i))); },
+    how: "대부분 큰 폭락 직후 반등(1932·1938·1975·1982·2009·2020)이라 이후 성과는 오히려 좋았어요. '신고가 근처에서' 급등한 경우만 보려면 사례 표의 '이전' 수익률을 같이 보세요." },
+  // ───── 하락·위기
+  { id: "correction", cat: "shock", title: "고점 대비 −10% 조정 이후", asset: "spx", H: 365, pre: 91,
+    desc: "사상 최고치에서 처음 10% 빠진 날(다시 신고가를 낼 때까지 한 번만). 이름 옆은 그 하락이 결국 얼마나 깊어졌는지.",
+    events: () => bearEpisodes("spx", 10).map((e) => ev(e.cross, ymd(e.cross) + (e.recover >= 0 ? " · 최종 " : " · 지금까지 ") + Math.round(e.dd * 100) + "%")),
+    how: "업계의 '조정은 사도 되나' 단골 표예요. −10% 조정의 대부분은 −20%까지 가지 않고 회복했어요. 1928년 이후 사례가 많아 '이후' 1년이 기본이에요." },
+  { id: "bearentry", cat: "shock", title: "약세장 진입(고점 대비 −20%) 이후", asset: "spx", H: 730, pre: 182,
+    desc: "직전 고점에서 20% 빠진 날(업계 표준 약세장 정의). 이름 옆은 그 약세장의 최종 낙폭.",
+    events: () => bearCycles("spx").map((e) => ev(e.cross, ymd(e.cross) + (e.end >= 0 ? " · 최종 " : " · 지금까지 ") + Math.round(e.dd * 100) + "%")),
+    how: "−20%에 도달한 시점에서 바닥까지 더 빠진 폭은 사례마다 크게 달라요(1987년은 그날이 거의 바닥, 1929·2008년은 한참 더). 침체가 같이 왔는지가 갈림길이었어요. 약세장 정의는 '직전 고점 −20% 시작, 바닥 +20% 끝'이에요." },
+  { id: "bearbottom", cat: "shock", title: "약세장 바닥 이후 회복 경로", asset: "spx", H: 1095, pre: 365,
+    desc: "직전 고점에서 20% 넘게 빠진 약세장의 최저점(바닥에서 20% 반등해야 확정). 이름 옆은 그 약세장의 낙폭.",
+    events: () => bearCycles("spx").filter((e) => e.end >= 0).map((e) => ev(e.trough, ymd(e.trough) + " · " + Math.round(e.dd * 100) + "%")),
+    how: "바닥은 지나고 나서야 알 수 있어요(사후 정의). 그래도 '바닥 뒤 1년 동안 얼마나 회복했나'는 업계에서 가장 많이 인용하는 표 중 하나예요. 1929~32년, 2001년, 2008년처럼 약세장 중간에 +20% 넘게 반등했다가 다시 무너지면 약세장이 둘 이상으로 나뉘어 잡혀요(엄격한 정의)." },
+  { id: "athback", cat: "shock", title: "약세장 뒤 첫 사상 최고치 이후", asset: "spx", H: 730, pre: 365,
+    desc: "20% 넘게 빠졌다가 처음 사상 최고치를 되찾은 날. '신고가는 끝이 아니라 시작'이라는 업계 통계.",
+    events: () => bearEpisodes("spx", 20).filter((e) => e.recover >= 0).map((e) => ev(e.recover, ymd(e.recover) + " · " + Math.round(e.dd * 100) + "% 회복")),
+    how: "여기서 '약세장'은 사상 최고치 대비 −20%예요. 1929년 고점은 1954년에야 되찾아서 사례 수가 생각보다 적어요(12번)." },
+  { id: "vix40", cat: "shock", title: "VIX 40 돌파 이후", asset: "spx", H: 365, pre: 91,
+    desc: "공포 지수 VIX가 처음 40을 넘은 날(6개월 안에 다시 넘으면 같은 사례).",
+    events: () => { const v = S("vix"); return firsts((i) => v[i] >= 40, 0, 182).map((i) => ev(i, ymd(i))); },
+    how: "VIX 자료는 1990년부터예요. 2008년은 40을 처음 넘은 뒤에도 30% 더 빠졌어요 — 1년 뒤 수익률과 그 사이 최대 하락을 같이 보세요." },
+  { id: "recstart", cat: "shock", title: "경기침체 시작 이후", asset: "spx", H: 730, pre: 365,
+    bravos: [6, "'실질 S&P 고점은 모두 침체가 촉매', '평균적으로 침체 몇 달 전에 고점'이라며 침체 여부를 강세장 지속의 핵심 조건으로 봐요."],
+    desc: "NBER이 정한 경기침체 시작 달의 첫날. 주가는 보통 그 전에 이미 고점을 찍어요.",
+    events: () => { const r = S("usrec"); return firsts((i) => r[i] >= 1 && !(r[i - 1] >= 1), idxOf("1928-01-01"), 30).map((i) => ev(i, isoOf(i).slice(0, 7))); },
+    how: "NBER은 침체 시작을 몇 달~1년 뒤에 발표해서, 그 시점엔 아무도 몰랐던 날짜예요. '이전' 구간을 보면 침체 시작 전에 주가가 얼마나 먼저 움직였는지 볼 수 있어요." },
+  { id: "sahm", cat: "shock", title: "삼의 법칙 발동(0.5) 이후", asset: "spx", H: 730, pre: 182,
+    desc: "실업률 3개월 평균이 1년 최저보다 0.5%p 오른 날(발표 기준, 1년 안에 다시 켜지면 같은 사례).",
+    events: () => { const s = S("sahm"); return firsts((i) => s[i] >= 0.5, 0, 365).map((i) => ev(i, isoOf(i).slice(0, 7) + recTag(i - 182, 547))); },
+    how: "실시간 값(당시 발표된 값)이고 발표 지연 35일을 반영했어요. 발동 땐 이미 침체 중인 경우가 많아, 이후 주가는 침체가 얼마나 깊었느냐에 따라 갈려요." },
+  { id: "oilspike", cat: "shock", title: "유가 급등(12개월 평균 +30%) 이후", asset: "spx", H: 730, pre: 182,
+    bravos: [5, "'유가가 30% 급등한 뒤엔 모두 침체', '7번 중 5번, 평균 4개월'(2026-03·04). 이란 전쟁 국면의 핵심 논리였어요."],
+    desc: "WTI 유가가 12개월 평균보다 30% 넘게 높아진 첫날(1년 안에 다시 켜지면 같은 사례).",
+    events: () => { const w = S("wti"), a = smaCal(w, 365); return firsts((i) => w[i] >= a[i] * 1.3, idxOf("1987-01-01"), 365).map((i) => ev(i, ymd(i) + recTag(i, 365))); },
+    how: "유가 자료는 1986년부터예요. 급락 뒤 회복(2009·2021)도 '평균 +30%'로 잡혀요 — 이건 경기 회복 신호라 의미가 반대예요." },
+  { id: "geo", cat: "shock", title: "전쟁·지정학 충격 이후", asset: "spx", H: 365, pre: 30,
+    bravos: [15, "이란 전쟁·호르무즈 봉쇄를 15편에서 다뤘고, '전쟁 초 IMF 침체 경고와 유가 $150~200 전망은 6개월 뒤 대부분 빗나갔다'(2026-09)고 직접 돌아봤어요."],
+    desc: "진주만 공습부터 러시아의 우크라이나 침공까지, 업계에서 자주 인용하는 지정학 사건 날짜.",
+    events: () => [["1941-12-07", "진주만 공습"], ["1950-06-25", "한국전쟁 발발"], ["1962-10-16", "쿠바 미사일 위기"], ["1973-10-17", "아랍 석유 금수"], ["1990-08-02", "이라크 쿠웨이트 침공"], ["2001-09-11", "9·11 테러"], ["2003-03-20", "이라크 전쟁 개전"], ["2020-01-03", "솔레이마니 사살"], ["2022-02-24", "러시아 우크라이나 침공"]].map(([d, l]) => ev(idxOf(d), d.slice(0, 4) + " " + l)),
+    how: "대부분 몇 주~몇 달 안에 사건 전 수준을 되찾았어요. 예외는 1973년(석유 금수 + 경기침체)처럼 경제 충격으로 이어진 경우예요. 9·11은 증시가 닫혀 직전 거래일(9월 10일) 종가가 기준이에요." },
+  // ───── 추세
+  { id: "deathcross", cat: "trend", title: "데드크로스(50일선이 200일선 아래로) 이후", asset: "spx", H: 365, pre: 91,
+    bravos: [12, "'가격 모멘텀(이동평균)이 최종 판정자' — 이평선이 꺾이면 방어로 돌아선다는 원칙을 반복해요."],
+    desc: "S&P 500의 50거래일 평균이 200거래일 평균 아래로 내려간 날(3개월 안에 다시 일어나면 같은 사례).",
+    events: () => { const a = smaObs("spx", 50), b = smaObs("spx", 200); return firsts((i) => a[i] < b[i] && a[i - 1] >= b[i - 1], 0, 91).map((i) => ev(i, ymd(i))); },
+    how: "이름은 무섭지만 1년 뒤 성과는 평균과 큰 차이가 없다는 게 업계의 흔한 결론이에요. 이미 꽤 빠진 뒤에 나오는 늦은 신호라서요." },
+  { id: "goldencross", cat: "trend", title: "골든크로스(50일선이 200일선 위로) 이후", asset: "spx", H: 365, pre: 91,
+    desc: "S&P 500의 50거래일 평균이 200거래일 평균 위로 올라선 날(3개월 안에 다시 일어나면 같은 사례).",
+    events: () => { const a = smaObs("spx", 50), b = smaObs("spx", 200); return firsts((i) => a[i] > b[i] && a[i - 1] <= b[i - 1], 0, 91).map((i) => ev(i, ymd(i))); },
+    how: "데드크로스와 짝으로 보세요. 두 카드의 '1년 뒤 중앙값' 차이가 이 신호의 실제 값어치예요." },
+  // ───── 정치·계절성
+  { id: "midterm", cat: "pol", title: "중간선거일 이후", asset: "spx", H: 365, pre: 182,
+    bravos: [1, "'1946년 이후 중간선거 뒤 20번 모두 상승, 평균 약 14%'를 연말 랠리 근거로 썼어요(2026-11)."],
+    desc: "4년마다 대선 사이에 치르는 중간선거일(11월 첫 월요일 다음 화요일). 2026년 11월 3일이 지금 진행 중인 사례.",
+    events: () => electionDays(2).map(([i, y]) => ev(i, y)),
+    how: "1946년 이후 중간선거 뒤 1년 수익률이 모두 플러스였다는 통계로 유명해요. 1930·1938년(대공황기)은 예외라 기간을 어디서 자르느냐에 따라 '100%'가 달라져요." },
+  { id: "election", cat: "pol", title: "대통령 선거일 이후", asset: "spx", H: 365, pre: 182,
+    desc: "4년마다 치르는 대선일(11월 첫 월요일 다음 화요일).",
+    events: () => electionDays(0).map(([i, y]) => ev(i, y)),
+    how: "선거 결과(정당)보다 그때의 경기·금리 환경이 이후 성과를 더 많이 설명한다는 게 업계의 일반적인 결론이에요." },
+  { id: "prescycle", cat: "pol", title: "대통령 임기 4년 경로", asset: "spx", H: 1461, pre: 0,
+    desc: "취임 해 1월 1일부터 4년(1~4년차) 동안의 경로를 임기마다 겹쳐 봐요. 2025년 시작 임기가 지금 진행 중.",
+    events: () => { const out = []; for (let y = 1929; y <= 2025; y += 4) out.push(ev(idxOf(y + "-01-01"), y + "~" + (y + 3))); return out; },
+    how: "평균적으로 2년차(중간선거 해) 중반이 약하고 3년차가 가장 강했다는 '대통령 주기' 통계예요. 사례가 25번이라 평균이 몇 개 극단 사례(1931·2008)에 크게 흔들려요." },
+  { id: "ytd", cat: "pol", title: "연간 경로 비교 (매년 1월 1일 = 0%)", asset: "spx", H: 365, pre: 0, extra: "months",
+    desc: "해마다 1월 1일부터 연말까지의 경로를 겹쳐 봐요. 올해(2026년)가 주황색. 아래에 달마다 평균 수익률도 있어요.",
+    events: () => { const out = []; for (let y = 1928; y <= +isoOf(LAST).slice(0, 4); y++) out.push(ev(idxOf(y + "-01-01"), String(y))); return out; },
+    how: "'5월에 팔고 떠나라', '산타 랠리' 같은 계절성 통계의 근거가 되는 그림이에요. 달별 평균 차이는 작고 해마다 편차가 훨씬 커요." },
+];
+
+// ---------- 계산
+const ST = JSON.parse(localStorage.getItem("us_roi_state") || "{}");
+ST.c = ST.c || {}; ST.h = ST.h ?? 1;
+const save = () => localStorage.setItem("us_roi_state", JSON.stringify(ST));
+const cst = (c) => (ST.c[c.id] = ST.c[c.id] || {});
+const curAsset = (c) => cst(c).asset || c.asset;
+const curH = (c) => +(cst(c).H || c.H);
+const curPre = (c) => +(cst(c).pre ?? c.pre);
+const evCache = {};
+const eventsOf = (c) => evCache[c.id] || (evCache[c.id] = c.events().filter((e) => e.i >= 0 && e.i <= LAST).sort((a, b) => a.i - b.i));
+function paths(c, asset, H, pre) {   // 사례마다 [{e, base, ys(−pre..H 비율), live}]
+  return eventsOf(c).map((e) => {
+    const key = e.asset || asset, P = S(key), base = P[e.i];
+    if (isNaN(base)) return { e, key, base: NaN, ys: [], live: false, nodata: true };
+    const ys = new Float64Array(H + pre + 1).fill(NaN);
+    for (let d = -pre; d <= H; d++) { const j = e.i + d; if (j < 0 || j > LAST) continue; const v = P[j]; if (!isNaN(v)) ys[d + pre] = v / base; }
+    return { e, key, base, ys, live: e.i + H > LAST, nodata: false };
+  });
+}
+const at = (p, pre, d) => { const v = p.ys[d + pre]; return v == null || isNaN(v) ? null : v - 1; };
+function medPath(ps, H, pre) { const o = new Float64Array(H + pre + 1).fill(NaN); for (let k = 0; k < o.length; k++) { const vs = []; for (const p of ps) if (!p.live && !p.nodata && !isNaN(p.ys[k])) vs.push(p.ys[k]); if (vs.length >= Math.max(2, Math.ceil(ps.filter((p) => !p.live && !p.nodata).length * 0.5))) o[k] = median(vs); } return o; }
+const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const mean = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const pct = (x, d = 1) => x == null || isNaN(x) ? "—" : (x >= 0 ? "+" : "") + (x * 100).toFixed(d) + "%";
+const cls = (x) => x == null || isNaN(x) ? "" : x >= 0 ? "pos" : "neg";
+const hzLabel = (h) => h < 360 ? Math.round(h / 30.4) + "개월" : (h % 365 < 5 || h % 365 > 360 ? Math.round(h / 365.25) + "년" : (h / 365.25).toFixed(1) + "년");
+const baseCache = {};
+function baseline(key, h) { const k = key + h; if (baseCache[k]) return baseCache[k]; const P = S(key), ob = OBS(key), rs = []; for (let i = firstValid(P); i + h <= LAST; i += 3) { if (!ob[i]) continue; const a = P[i], b = P[i + h]; if (!isNaN(a) && !isNaN(b)) rs.push(b / a - 1); } return (baseCache[k] = { med: median(rs), up: rs.length ? rs.filter((x) => x > 0).length / rs.length : null }); }
+
+// ---------- 공통 도구
+const el = (t, a, ...kids) => { const e = document.createElement(t); if (a) for (const [k, v] of Object.entries(a)) { if (k === "class") e.className = v; else e.setAttribute(k, v); } for (const k of kids) if (k != null && k !== "") e.append(k); return e; };
+const SVGNS = "http://www.w3.org/2000/svg";
+const sv = (t, a) => { const e = document.createElementNS(SVGNS, t); for (const [k, v] of Object.entries(a || {})) e.setAttribute(k, v); return e; };
+const PAL = Array.from({ length: 12 }, (_, k) => `var(--s${k + 1})`);
+document.getElementById("updated").textContent = window.US_DATA ? "데이터: " + window.US_DATA.updated + " · 가격 기준일 " + isoOf(LAST) : "data/us.js가 없어요 — collect_us.py를 먼저 실행하세요";
+
+function renderSide(cat, cardId) {
+  const side = document.getElementById("side"); side.replaceChildren();
+  side.append(el("a", { href: "#/", class: !cat && !cardId ? "on" : "" }, "전체 비교", el("span", { class: "n" }, String(CARDS.length))));
+  side.append(el("a", { href: "#/bravos", class: cat === "bravos" ? "on" : "" }, "Bravos가 쓴 비교", el("span", { class: "n" }, String(CARDS.filter((c) => c.bravos).length))));
+  side.append(el("div", { class: "hr", style: "height:1px;background:var(--grid);margin:6px 10px" }));
+  for (const [k, name] of CATS) {
+    const list = CARDS.filter((c) => c.cat === k);
+    side.append(el("a", { href: "#/cat/" + k, class: cat === k ? "on" : "" }, name, el("span", { class: "n" }, String(list.length))));
+    if (cardId && list.some((c) => c.id === cardId)) { const sub = el("div", { class: "subl" }); for (const c of list) sub.append(el("a", { href: "#/c/" + c.id, class: c.id === cardId ? "on" : "" }, c.title.replace(/ \(.*$/, "").slice(0, 24))); side.append(sub); }
+  }
+}
+function preview(c) {
+  const svg = sv("svg", { viewBox: "0 0 300 110", preserveAspectRatio: "none" });
+  const H = c.H, ps = paths(c, c.asset, H, 0), med = medPath(ps, H, 0);
+  let mn = Infinity, mx = -Infinity; for (const p of ps) for (let k = 0; k <= H; k++) { const v = p.ys[k]; if (v > 0) { mn = Math.min(mn, Math.log(v)); mx = Math.max(mx, Math.log(v)); } }
+  if (!isFinite(mn)) return svg;
+  const xs = (k) => k / H * 300, ys = (v) => 104 - (Math.log(v) - mn) / (mx - mn || 1) * 98;
+  svg.append(sv("line", { x1: 0, x2: 300, y1: ys(1), y2: ys(1), stroke: "var(--axis)", "stroke-dasharray": "3 3", "vector-effect": "non-scaling-stroke" }));
+  const step = Math.max(1, Math.floor(H / 120));
+  const line = (arr, col, w) => { let d = ""; for (let k = 0; k <= H; k += step) { const v = arr[k]; if (v > 0) d += (d ? "L" : "M") + xs(k).toFixed(1) + "," + ys(v).toFixed(1); } if (d) svg.append(sv("path", { d, fill: "none", stroke: col, "stroke-width": w, "vector-effect": "non-scaling-stroke" })); };
+  ps.forEach((p) => { if (!p.live && !p.nodata) line(p.ys, "var(--faint)", 1); });
+  line(med, "var(--med)", 1.8);
+  ps.forEach((p) => { if (p.live) line(p.ys, "var(--cur)", 2.4); });
+  return svg;
+}
+function renderHome(cat) {
+  document.getElementById("homeView").hidden = false; document.getElementById("detailView").hidden = true;
+  renderSide(cat, null);
+  const isB = cat === "bravos";
+  const list = isB ? CARDS.filter((c) => c.bravos).sort((a, b) => b.bravos[0] - a.bravos[0]) : cat ? CARDS.filter((c) => c.cat === cat) : CARDS;
+  document.getElementById("homeTitle").textContent = isB ? "Bravos가 쓴 비교" : cat ? CATS.find((x) => x[0] === cat)[1] : "전체 비교";
+  document.getElementById("homeCount").textContent = list.length + "개" + (isB ? " · 'N편' = Bravos Research 최근 100편(2025-08~2026-12) 중 그 비교·근거를 쓴 영상 수" : " · 나머지는 투자 업계에서 자주 인용하는 비교");
+  const g = document.getElementById("grid"); g.replaceChildren();
+  for (const [k, name] of isB ? [["b", ""]] : CATS) {
+    const cs = isB ? list : list.filter((c) => c.cat === k); if (!cs.length) continue;
+    if (!isB) g.append(el("div", { class: "sechead" }, el("a", { href: "#/cat/" + k, style: "color:inherit;text-decoration:none" }, name), el("span", { class: "sub" }, cs.length + "개")));
+    const grid = el("div", { class: "grid" });
+    for (const c of cs) {
+      const ps = paths(c, c.asset, c.H, 0), done = ps.filter((p) => !p.live && !p.nodata), live = ps.find((p) => p.live && !p.nodata);
+      const h1 = Math.min(365, c.H), r1 = done.map((p) => at(p, 0, h1)).filter((x) => x != null), md = median(r1);
+      const pv = el("div", { class: "pv" }); pv.append(preview(c));
+      const ft = el("div", { class: "ft" }, el("span", {}, "사례 " + done.length + "번 · " + hzLabel(h1) + " 뒤 중앙값 ", el("b", { class: cls(md) }, pct(md, 0))),
+        live ? el("span", { class: "badge live", title: "기준일이 최근이라 아직 진행 중인 사례" }, "진행 중 " + pct(at(live, 0, LAST - live.e.i), 0)) : "");
+      grid.append(el("a", { class: "ccard", href: "#/c/" + c.id }, pv, el("div", { class: "bd" },
+        c.bravos ? el("span", {}, el("span", { class: "badge bv" }, "Bravos " + c.bravos[0] + "편")) : "",
+        el("div", { class: "tt" }, c.title), el("div", { class: "ds" }, c.desc), ft)));
+    }
+    g.append(grid);
+  }
+}
+
+// ---------- 상세
+let cur = null;
+function renderDetail(id) {
+  const c = CARDS.find((x) => x.id === id); if (!c) { location.hash = "#/"; return; }
+  cur = c;
+  document.getElementById("homeView").hidden = true; document.getElementById("detailView").hidden = false;
+  renderSide(null, c.id);
+  const cr = document.getElementById("dCrumb"); cr.replaceChildren(el("a", { href: "#/cat/" + c.cat }, CATS.find((x) => x[0] === c.cat)[1]), ...(c.bravos ? [" · ", el("a", { href: "#/bravos" }, "Bravos " + c.bravos[0] + "편")] : [" · 업계 단골 비교"]));
+  document.getElementById("dTitle").textContent = c.title;
+  const as = document.getElementById("assetSel"); as.replaceChildren(...ASSETS.map((a) => el("option", { value: a[0] }, a[1]))); as.value = curAsset(c);
+  as.disabled = eventsOf(c).every((e) => e.asset);
+  document.getElementById("preSel").value = String(curPre(c));
+  const hs = document.getElementById("hSel"); if (![...hs.options].some((o) => +o.value === curH(c))) hs.append(el("option", { value: curH(c) }, hzLabel(curH(c)))); hs.value = String(curH(c));
+  document.getElementById("logChk").checked = !!cst(c).log;
+  renderAll(); window.scrollTo(0, 0);
+}
+function visible(c, ps) {   // 보이는 사례: 12개 넘으면 기본은 '최근 8개 + 진행 중'만 색으로
+  const hid = cst(c).hid;
+  return ps.map((p, k) => hid ? !hid.includes(p.e.label) : true);
+}
+function renderAll() {
+  const c = cur, asset = curAsset(c), H = curH(c), pre = curPre(c);
+  const ps = paths(c, asset, H, pre), many = ps.length > 12, vis = visible(c, ps);
+  const med = medPath(ps.filter((p, k) => vis[k]), H, pre);
+  // 칩
+  const chips = document.getElementById("chips"); chips.replaceChildren();
+  if (!many) ps.forEach((p, k) => {
+    const col = p.live ? "var(--cur)" : PAL[k % PAL.length];
+    const b = el("button", { type: "button", class: "chip" + (vis[k] ? "" : " off"), title: p.nodata ? "이 자산은 이 날짜에 자료가 없어요" : "눌러서 숨기기/보이기" }, el("i", { style: "background:" + col }), p.e.label + (p.nodata ? " · 자료 없음" : p.live ? " · 진행 중" : ""));
+    b.onclick = () => { const s = cst(c); s.hid = s.hid || []; const j = s.hid.indexOf(p.e.label); if (j >= 0) s.hid.splice(j, 1); else s.hid.push(p.e.label); save(); renderAll(); };
+    chips.append(b);
+  });
+  else chips.append(el("span", { class: "sub" }, "사례가 " + ps.length + "개라 회색 선으로 모두 그리고, 진행 중인 사례(주황)와 중앙값(검은 선)만 강조해요. 아래 표에서 사례별 숫자를 보세요."));
+  drawChart(c, ps, vis, med, H, pre, many);
+  renderTable(c, ps, vis, H, pre);
+  renderExtra(c);
+  renderInfo(c);
+  const hb = document.getElementById("hBtns"); hb.replaceChildren();
+  ["작게", "보통", "크게"].forEach((lab, k) => { const b = el("button", { type: "button", class: "chip" + (ST.h === k ? " on" : ""), style: ST.h === k ? "border-color:var(--accent);font-weight:600" : "" }, lab); b.onclick = () => { ST.h = k; save(); renderAll(); }; hb.append(b); });
+}
+function drawChart(c, ps, vis, med, H, pre, many) {
+  const svg = document.getElementById("chart"), wrap = document.getElementById("chartWrap"), tip = document.getElementById("tip");
+  svg.replaceChildren();
+  const W = Math.max(320, wrap.clientWidth), Hh = [300, 440, 640][ST.h], L = 56, R = 16, T = 12, B = 30;
+  svg.setAttribute("viewBox", `0 0 ${W} ${Hh}`); svg.setAttribute("height", Hh);
+  const lg = !!cst(c).log, f = (v) => lg ? Math.log(v) : v - 1;
+  let mn = Infinity, mx = -Infinity;
+  ps.forEach((p, k) => { if (!vis[k] || p.nodata) return; for (const v of p.ys) if (v > 0) { mn = Math.min(mn, f(v)); mx = Math.max(mx, f(v)); } });
+  if (!isFinite(mn)) { mn = lg ? -0.1 : -0.1; mx = 0.1; }
+  const padY = (mx - mn) * 0.05 || 0.05; mn -= padY; mx += padY;
+  const x = (d) => L + (d + pre) / (H + pre) * (W - L - R), y = (v) => T + (1 - (f(v) - mn) / (mx - mn)) * (Hh - T - B);
+  // 눈금
+  const g = sv("g");
+  const ticks = []; { const span = mx - mn, raw = lg ? span / 6 : span / 6; const cands = [0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10];
+    if (!lg) { const st = cands.find((s) => s >= raw) || 10; for (let t = Math.ceil(mn / st) * st; t <= mx; t += st) ticks.push(1 + t); }
+    else { const lv = [-0.9, -0.8, -0.7, -0.6, -0.5, -0.4, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.5, 1, 1.5, 2, 3, 4, 5, 7, 10, 15, 20]; for (const t of lv) { const v = Math.log(1 + t); if (v >= mn && v <= mx) ticks.push(1 + t); } } }
+  for (const v of ticks) { const yy = y(v); g.append(sv("line", { x1: L, x2: W - R, y1: yy, y2: yy, stroke: Math.abs(v - 1) < 1e-9 ? "var(--axis)" : "var(--grid)", "stroke-dasharray": Math.abs(v - 1) < 1e-9 ? "" : "" })); const t = sv("text", { x: L - 6, y: yy + 4, "text-anchor": "end" }); t.textContent = pct(v - 1, 0); g.append(t); }
+  const stepD = H + pre <= 400 ? 30.44 : H + pre <= 1200 ? 91.3 : H + pre <= 2600 ? 365.25 : 730.5;
+  for (let d = Math.ceil(-pre / stepD) * stepD; d <= H; d += stepD) { const xx = x(d); g.append(sv("line", { x1: xx, x2: xx, y1: T, y2: Hh - B, stroke: "var(--grid)" })); const t = sv("text", { x: xx, y: Hh - B + 16, "text-anchor": "middle" }); const dd = Math.round(d); t.textContent = dd === 0 ? "0일" : (stepD < 100 ? Math.round(d / 30.44) + "개월" : stepD < 300 ? (Math.round(d / 30.44)) + "개월" : Math.round(d / 365.25) + "년"); g.append(t); }
+  g.append(sv("line", { x1: x(0), x2: x(0), y1: T, y2: Hh - B, stroke: "var(--ink-2)", "stroke-width": 1.2 }));
+  svg.append(g);
+  const step = Math.max(1, Math.floor((H + pre) / (W - L - R)));
+  const line = (arr, col, w, dash, op) => { let d = "", pen = false; for (let k = 0; k < arr.length; k += step) { const v = arr[k]; if (v > 0) { d += (pen ? "L" : "M") + x(k - pre).toFixed(1) + "," + y(v).toFixed(1); pen = true; } else pen = false; } if (d) svg.append(sv("path", { d, fill: "none", stroke: col, "stroke-width": w, "stroke-dasharray": dash || "", opacity: op || 1, "stroke-linejoin": "round" })); };
+  ps.forEach((p, k) => { if (!vis[k] || p.nodata || p.live) return; line(p.ys, many ? "var(--faint)" : PAL[k % PAL.length], many ? 1 : 1.6, "", many ? 1 : 0.9); });
+  if (ps.filter((p, k) => vis[k] && !p.live && !p.nodata).length >= 3) line(med, "var(--med)", 2.4, "6 4");
+  ps.forEach((p, k) => { if (vis[k] && p.live && !p.nodata) line(p.ys, "var(--cur)", 3); });
+  // 마우스
+  const hover = sv("line", { y1: T, y2: Hh - B, stroke: "var(--ink-2)", "stroke-dasharray": "2 3", visibility: "hidden" }); svg.append(hover);
+  svg.onmousemove = (evn) => {
+    const rect = svg.getBoundingClientRect(), px = (evn.clientX - rect.left) * W / rect.width;
+    const d = Math.round((px - L) / (W - L - R) * (H + pre) - pre); if (d < -pre || d > H) { tip.style.display = "none"; hover.setAttribute("visibility", "hidden"); return; }
+    hover.setAttribute("x1", x(d)); hover.setAttribute("x2", x(d)); hover.setAttribute("visibility", "visible");
+    const rows = []; ps.forEach((p, k) => { if (!vis[k] || p.nodata) return; const v = at(p, pre, d); if (v != null) rows.push([p.e.label, v, p.live ? "var(--cur)" : many ? "var(--muted)" : PAL[k % PAL.length], p.live]); });
+    rows.sort((a, b) => (b[3] - a[3]) || (b[1] - a[1]));
+    const mv = med[d + pre];
+    tip.replaceChildren(el("div", { class: "d" }, (d >= 0 ? "기준일 + " : "기준일 − ") + Math.abs(d) + "일 (" + hzLabel(Math.max(Math.abs(d), 1)) + ")"));
+    if (mv > 0) tip.append(el("div", { class: "r" }, el("span", { class: "k", style: "background:var(--med)" }), "과거 중앙값", el("b", { class: cls(mv - 1) }, pct(mv - 1))));
+    const showN = 12; rows.slice(0, showN).forEach((r) => tip.append(el("div", { class: "r" }, el("span", { class: "k", style: "background:" + r[2] }), r[0].slice(0, 30), el("b", { class: cls(r[1]) }, pct(r[1])))));
+    if (rows.length > showN) tip.append(el("div", { class: "d", style: "margin-top:4px" }, "… 외 " + (rows.length - showN) + "개 (위에서부터 높은 순)"));
+    tip.style.display = "block";
+    const tw = tip.offsetWidth, lx = (evn.clientX - wrap.getBoundingClientRect().left);
+    tip.style.left = (lx + 14 + tw > wrap.clientWidth ? lx - tw - 14 : lx + 14) + "px"; tip.style.top = "10px";
+  };
+  svg.onmouseleave = () => { tip.style.display = "none"; hover.setAttribute("visibility", "hidden"); };
+  const keys = [...new Set(ps.filter((p) => !p.nodata).map((p) => p.key))].map(aName).join(" · ");
+  document.getElementById("chartNote").textContent = "0일 = 기준일(그날 종가 = 0%). 세로선 왼쪽은 사건 전 경로. 자산: " + keys + ". 검은 점선 = 끝난 사례들의 중앙값, 주황 = 진행 중인 사례." + (ps.some((p) => p.nodata) ? " 자료가 시작되기 전 사례는 빠져요." : "");
+}
+function renderTable(c, ps, vis, H, pre) {
+  const asset = curAsset(c);
+  const hs = [30, 91, 182, 365, 730, 1095, 1826, 3652].filter((h) => h <= H); if (!hs.includes(H)) hs.push(H);
+  const t = document.getElementById("resTbl"); t.replaceChildren();
+  const head = ["기준일", "사례", ...(pre ? [hzLabel(pre) + " 전→기준일"] : []), ...hs.map((h) => hzLabel(h) + " 뒤"), "최대 하락", "최대 상승"];
+  t.append(el("thead", {}, el("tr", {}, ...head.map((h, k) => el("th", { class: k === 2 + (pre ? 1 : 0) || k === head.length - 2 ? "sep" : "" }, h)))));
+  const tb = el("tbody"); const cols = hs.map(() => []);
+  const rows = ps.filter((p, k) => vis[k] && !p.nodata);
+  for (const p of [...rows].reverse()) {
+    const tr = el("tr", { class: p.live ? "cur" : "" });
+    tr.append(el("td", {}, isoOf(p.e.i)), el("td", {}, p.e.label + (p.live ? " (진행 중)" : "")));
+    if (pre) { const b = p.ys[0]; tr.append(el("td", { class: cls(b > 0 ? 1 / b - 1 : null) }, b > 0 ? pct(1 / b - 1) : "—")); }
+    hs.forEach((h, k) => { const r = at(p, pre, h); if (!p.live && r != null) cols[k].push(r); tr.append(el("td", { class: cls(r) + (k === 0 ? " sep" : "") }, r == null ? (p.live ? "진행 중" : "—") : pct(r))); });
+    let lo = Infinity, hi = -Infinity; for (let d = 0; d <= H; d++) { const v = p.ys[d + pre]; if (v > 0) { lo = Math.min(lo, v - 1); hi = Math.max(hi, v - 1); } }
+    tr.append(el("td", { class: "neg sep" }, isFinite(lo) ? pct(lo) : "—"), el("td", { class: "pos" }, isFinite(hi) ? pct(hi) : "—"));
+    tb.append(tr);
+  }
+  const sumRow = (name, f) => { const tr = el("tr", { class: "sum" }, el("td", {}, name), el("td", {})); if (pre) tr.append(el("td", {})); hs.forEach((h, k) => { const v = f(cols[k], h); tr.append(el("td", { class: (typeof v === "number" && name !== "상승 확률" && !name.startsWith("기준선 상승") ? cls(v) : "") + (k === 0 ? " sep" : "") }, v == null ? "—" : typeof v === "string" ? v : pct(v))); }); tr.append(el("td", { class: "sep" }), el("td", {})); return tr; };
+  tb.append(sumRow("중앙값", (a) => median(a)), sumRow("평균", (a) => mean(a)), sumRow("상승 확률", (a) => a.length ? Math.round(a.filter((x) => x > 0).length / a.length * 100) + "% (" + a.length + ")" : null));
+  if (!eventsOf(c).some((e) => e.asset)) tb.append(sumRow("기준선 (아무 날)", (a, h) => baseline(asset, h).med), sumRow("기준선 상승 확률", (a, h) => { const b = baseline(asset, h); return b.up == null ? null : Math.round(b.up * 100) + "%"; }));
+  t.append(tb);
+  // 요약 문장
+  const h1 = hs.includes(365) ? 365 : hs[hs.length - 1], k1 = hs.indexOf(h1), a1 = cols[k1], md = median(a1), live = rows.find((p) => p.live);
+  const sm = document.getElementById("summary"); sm.replaceChildren();
+  if (!a1.length) sm.append("끝난 사례가 없어 아직 통계를 낼 수 없어요.");
+  else {
+    const bl = baseline(asset, h1);
+    sm.append("끝난 사례 ", el("b", {}, a1.length + "번"), "의 " + hzLabel(h1) + " 뒤 " + (eventsOf(c).some((e) => e.asset) ? "주가" : aName(asset)) + " 수익률 중앙값 ", el("b", { class: cls(md) }, pct(md)), " (상승 확률 " + Math.round(a1.filter((x) => x > 0).length / a1.length * 100) + "%)");
+    if (!eventsOf(c).some((e) => e.asset) && bl.med != null) sm.append(", 아무 날에나 샀을 때는 ", el("b", { class: cls(bl.med) }, pct(bl.med)), " (" + Math.round(bl.up * 100) + "%)");
+    sm.append(". ");
+    if (live) { const dd = LAST - live.e.i, now = at(live, pre, dd), mv = median(rows.filter((p) => !p.live).map((p) => at(p, pre, dd)).filter((x) => x != null)); sm.append("지금 진행 중인 사례(" + live.e.label + ")는 기준일 뒤 " + dd + "일째 ", el("b", { class: cls(now) }, pct(now)), mv != null ? "로, 같은 시점 과거 중앙값 " : "", mv != null ? el("b", { class: cls(mv) }, pct(mv)) : "", mv != null ? (now >= mv ? "보다 높아요." : "보다 낮아요.") : "."); }
+    if (a1.length < 8) sm.append(el("span", { class: "sub" }, " (사례가 적어 우연이 크게 섞여 있을 수 있어요)"));
+  }
+}
+function renderExtra(c) {
+  const box = document.getElementById("extraCard"); box.hidden = c.extra !== "months"; if (box.hidden) return;
+  const asset = curAsset(c), P = S(asset), ob = OBS(asset);
+  document.getElementById("extraH").textContent = "달마다 평균 수익률 — " + aName(asset) + " (전월 말 → 그달 말)";
+  const byM = Array.from({ length: 12 }, () => []);
+  // 달 말 종가 목록
+  const ends = []; let lastI = -1, lastMo = "";
+  for (let i = 0; i <= LAST; i++) { if (!ob[i] || isNaN(P[i])) continue; const mo = isoOf(i).slice(0, 7); if (mo !== lastMo && lastI >= 0) ends.push([lastMo, P[lastI]]); lastMo = mo; lastI = i; }
+  for (let k = 1; k < ends.length; k++) byM[+ends[k][0].slice(5, 7) - 1].push(ends[k][1] / ends[k - 1][1] - 1);
+  const t = el("table"); t.append(el("thead", {}, el("tr", {}, ...["달", "해 수", "평균", "중앙값", "상승 확률", "최악", "최고"].map((x) => el("th", {}, x)))));
+  const tb = el("tbody");
+  byM.forEach((a, m) => tb.append(el("tr", {}, el("td", {}, (m + 1) + "월"), el("td", {}, String(a.length)), el("td", { class: cls(mean(a)) }, pct(mean(a), 2)), el("td", { class: cls(median(a)) }, pct(median(a), 2)), el("td", {}, a.length ? Math.round(a.filter((x) => x > 0).length / a.length * 100) + "%" : "—"), el("td", { class: "neg" }, a.length ? pct(Math.min(...a)) : "—"), el("td", { class: "pos" }, a.length ? pct(Math.max(...a)) : "—"))));
+  t.append(tb); document.getElementById("extraBody").replaceChildren(t);
+}
+function renderInfo(c) {
+  const box = document.getElementById("info");
+  box.replaceChildren(el("h3", {}, "무슨 비교인가요"), el("p", {}, c.desc), el("h3", {}, "보는 법과 주의할 점"), el("p", {}, c.how),
+    ...(c.bravos ? [el("h3", {}, "Bravos Research는 이렇게 써요 (최근 100편 중 " + c.bravos[0] + "편)"), el("p", {}, c.bravos[1] + " — 영상에서 말한 주장을 요약한 것이고, 위 그림·표가 실제 과거 경로예요.")] : []),
+    el("h3", {}, "데이터와 계산"), el("p", {}, "주가: 야후 파이낸스 일간 종가(S&P 500 1928~, 나스닥 1971~, ETF는 분배금 반영), 1928년 전은 쉴러 교수 월평균 주가. 연준 금리·금리차·유가·실업률·경기침체: FRED. 사례 날짜는 자료에서 자동으로 찾고(1983년 전 금리 인상일·지정학 사건·선거일은 고정 날짜), 기준일 종가 대비 수익률을 계산해요. 끝난 사례만 중앙값·통계에 넣고, 기준일 뒤 「이후」 기간이 아직 다 지나지 않은 사례는 '진행 중'으로 따로 표시해요."));
+}
+
+// ---------- 이벤트
+document.getElementById("backBtn").onclick = () => { history.length > 1 ? history.back() : (location.hash = "#/"); };
+document.getElementById("assetSel").onchange = (e) => { cst(cur).asset = e.target.value; save(); renderAll(); };
+document.getElementById("preSel").onchange = (e) => { cst(cur).pre = +e.target.value; save(); renderAll(); };
+document.getElementById("hSel").onchange = (e) => { cst(cur).H = +e.target.value; save(); renderAll(); };
+document.getElementById("logChk").onchange = (e) => { cst(cur).log = e.target.checked; save(); renderAll(); };
+let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (cur && !document.getElementById("detailView").hidden) renderAll(); }, 150); });
+function route() {
+  const h = location.hash.replace(/^#\/?/, "").split("/");
+  if (h[0] === "c" && h[1]) renderDetail(h[1]);
+  else { cur = null; renderHome(h[0] === "cat" ? h[1] : h[0] === "bravos" ? "bravos" : null); }
+}
+window.addEventListener("hashchange", route);
+window.__ROI = { CARDS, eventsOf, paths, at, LAST, isoOf, median, renderDetail, route };
+if (window.US_DATA) route();
+})();
+</script>
+</body>
+</html>
