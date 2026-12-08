@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -87,6 +87,56 @@ svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
 @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
 .empty { padding: 40px 16px; text-align: center; color: var(--ink-2); }
 .big { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* ---------- 카드형 화면 (2026-12-08): 왼쪽 분류 메뉴 + 카드 격자 + 차트 하나 크게 */
+[hidden] { display: none !important; }
+h1 a.home-link { color: inherit; text-decoration: none; }
+.layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; }
+.side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 4px 4px 12px 0; }
+.side a { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; color: var(--ink-2); text-decoration: none; font-size: 14px; }
+.side a:hover { background: var(--wash); color: var(--ink); }
+.side a.on { background: var(--wash); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.side a .n { color: var(--muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.side .subl { margin: 2px 0 8px 10px; border-left: 1px solid var(--grid); }
+.side .subl a { font-size: 13px; padding: 5px 10px; border-radius: 0 6px 6px 0; }
+.side .subl a.on { box-shadow: inset 2px 0 0 var(--accent); color: var(--accent); }
+.homehead { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 12px; }
+.homehead h2 { font-size: 18px; margin: 0; }
+.sechead { font-weight: 600; font-size: 15px; margin: 18px 0 10px; display: flex; gap: 10px; align-items: baseline; }
+.sechead a { color: inherit; text-decoration: none; }
+.sechead a:hover { color: var(--accent); }
+#tilesBox .sechead { margin-top: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+.ccard { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; color: inherit; text-decoration: none; transition: border-color .12s, transform .12s; }
+.ccard:hover { border-color: var(--accent); transform: translateY(-2px); }
+.ccard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ccard .pv { height: 118px; background: var(--wash); border-bottom: 1px solid var(--border); }
+.ccard .pv svg { display: block; width: 100%; height: 100%; }
+.ccard .bd { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.ccard .tt { font-weight: 600; font-size: 14px; line-height: 1.35; }
+.ccard .ds { color: var(--ink-2); font-size: 12px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ccard .ft { margin-top: auto; padding-top: 4px; display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ccard .ft b { color: var(--ink); font-weight: 600; }
+.ccard .tag { font-size: 11px; color: var(--accent); }
+.dhead { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; }
+.dhead h2 { font-size: 18px; margin: 0; }
+.dtitle { display: flex; flex-direction: column; }
+.crumb { color: var(--muted); font-size: 12px; }
+.crumb a { color: var(--muted); text-decoration: none; }
+.crumb a:hover { color: var(--accent); }
+button.back { white-space: nowrap; }
+.info h3 { font-size: 14px; margin: 14px 0 4px; }
+.info h3:first-child { margin-top: 0; }
+.info p { margin: 0; color: var(--ink-2); line-height: 1.65; }
+.info a { color: var(--accent); }
+@media (max-width: 820px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .side { position: static; max-height: none; display: flex; overflow-x: auto; gap: 4px; padding: 0 0 6px; }
+  .side a { white-space: nowrap; padding: 6px 10px; }
+  .side a.on { box-shadow: inset 0 -2px 0 var(--accent); }
+  .side .subl { display: none; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+}
+.dhead .layoutbar { margin: 0 0 0 auto; }
 </style>
 <script src="data/data.js"></script>
 <script src="data/stocks.js"></script>
@@ -100,13 +150,26 @@ svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
     <nav><a href="dashboard.html">조건 분석</a><a href="roi.html" class="on">ROI 분석</a></nav>
     <span class="sub" id="updated"></span>
   </header>
-  <div class="row layoutbar">
-    <span class="sub">화면 폭:</span><span class="row" id="widthBtns"></span>
-    <span class="sub" style="margin-left:8px">차트 높이:</span><span class="row" id="heightBtns"></span>
-    <span class="sub" style="margin-left:8px;color:var(--muted)">선 차트는 좌우로 드래그하면 그 구간 확대 · 더블클릭하면 원래대로</span>
+  <div class="layout">
+  <aside class="side" id="side" aria-label="ROI 분석 분류"></aside>
+  <main class="main" id="main">
+  <div id="homeView">
+    <div class="homehead"><h2 id="homeTitle">전체</h2><span class="sub" id="homeCount"></span></div>
+    <section id="tilesBox"><div class="sechead">지금 상태</div>
+    <div class="tiles" id="tiles"></div></section>
+    <div id="grid"></div>
   </div>
 
-  <section class="tiles" id="tiles"></section>
+  <div id="detailView" hidden>
+  <div class="dhead">
+    <button type="button" id="backBtn" class="back">← 목록으로</button>
+    <div class="dtitle"><span class="crumb" id="dCrumb"></span><h2 id="dTitle"></h2></div>
+    <div class="row layoutbar">
+      <span class="sub">화면 폭:</span><span class="row" id="widthBtns"></span>
+      <span class="sub" style="margin-left:8px">차트 높이:</span><span class="row" id="heightBtns"></span>
+    </div>
+  </div>
+  <p class="sub" id="dragHint" style="margin:-4px 0 10px;color:var(--muted)">선 차트는 좌우로 드래그하면 그 구간 확대 · 더블클릭하면 원래대로</p>
 
   <!-- 1. 기준점 이후 ROI -->
   <section class="card" id="anchorCard">
@@ -135,26 +198,24 @@ svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
   </section>
 
   <!-- 2. 월별 -->
-  <section class="card">
+  <section class="card" id="monthCard">
     <div class="cardhead"><div><h2>월별 수익률</h2><span class="sub">전월 말 종가 → 해당 월 말 종가 (<span class="tz">UTC</span>). 점선 칸은 진행 중인 달</span></div></div>
     <div class="tablewrap"><table class="heat" id="monthly"></table></div>
   </section>
 
   <!-- 3. 분기별 + 연간 누적 -->
-  <section class="grid2">
-    <div class="card">
+  <section class="card" id="quarterCard">
       <div class="cardhead"><div><h2>분기별 수익률</h2><span class="sub">전 분기 말 → 해당 분기 말</span></div></div>
       <div class="tablewrap"><table class="heat" id="quarterly"></table></div>
-    </div>
-    <div class="card">
+  </section>
+  <section class="card" id="ytdCard">
       <div class="cardhead"><div><h2>연간 누적 수익률 (YTD)</h2><span class="sub">매년 1월 1일 = 0%. 연도를 눌러 비교 (최대 5개)</span></div></div>
       <div class="chips" id="ytdChips"></div>
       <div class="chartwrap"><svg id="ytdSvg" tabindex="0" role="img" aria-label="연도별 연간 누적 수익률 차트"></svg></div>
-    </div>
   </section>
 
   <!-- 4. ROI 실행 + 롤링 -->
-  <section class="card">
+  <section class="card" id="runCard">
     <div class="cardhead">
       <div><h2>그날 샀다면? (ROI 실행)</h2><span class="sub">매수일을 고르면 지금까지의 수익률</span></div>
       <div class="row">
@@ -165,7 +226,7 @@ svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
     <div class="tiles" id="runTiles" style="margin-bottom:6px"></div>
   </section>
 
-  <section class="card">
+  <section class="card" id="rollCard">
     <div class="cardhead">
       <div><h2>롤링 ROI 밴드</h2><span class="sub">매일 "N일 전에 샀다면 지금 몇 %" — 점선은 표시 기간의 하위 10% · 중앙값 · 상위 10%</span></div>
       <div class="row">
@@ -177,7 +238,7 @@ svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
   </section>
 
   <!-- 5. 요일 / DCA -->
-  <section class="card">
+  <section class="card" id="dcaCard">
     <div class="cardhead">
       <div><h2>DCA 하기 가장 좋은 날 · 요일별 일일 수익률</h2><span class="sub" id="dcaSub">매주(또는 매월) 같은 금액을 그날 UTC 종가에 샀다고 가정 — 예: "금요일" = 금요일 UTC 종가 = 토요일 한국시간 오전 9시</span></div>
       <label class="inl">기간 <select id="dcaP"><option value="365">최근 1년</option><option value="730">최근 2년</option><option value="1460" selected>최근 4년</option><option value="99999">전체</option></select></label>
@@ -198,7 +259,7 @@ svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
   </section>
 
   <!-- 6. 경과 일수 -->
-  <section class="card">
+  <section class="card" id="sinceCard">
     <div class="cardhead">
       <div><h2>마지막으로 ~한 뒤 경과 일수</h2><span class="sub">하루 변동은 전날 종가 대비 (<span class="tz">UTC</span>)</span></div>
       <div class="row">
@@ -211,6 +272,10 @@ svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
     <p class="note">독립 발생 = 30일 넘게 간격이 벌어지면 새 사례로 셈. 최장 공백에 지금 진행 중인 공백이 더 길면 "진행 중"으로 표시.</p>
   </section>
 
+  <section class="card info" id="infoCard"></section>
+  </div>
+  </main>
+  </div>
   <p class="note" id="footNote">데이터: Coin Metrics 일별 종가(UTC). 이벤트 날짜는 <code>events.js</code>에서 수정. 사이클 바닥·고점은 가격 데이터에서 자동으로 찾음 (고점 = 각 사이클 최고 종가, 바닥 = 두 고점 사이 최저 종가). 과거 통계일 뿐 미래를 보장하지 않아요.</p>
 </div>
 
@@ -228,7 +293,7 @@ svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
   const asel0 = document.getElementById("assetSel");
   Object.keys(SD).forEach((k) => { const o = document.createElement("option"); o.value = k; o.textContent = SD[k].name; asel0.appendChild(o); });
   asel0.value = ASSET;
-  asel0.addEventListener("change", () => { try { localStorage.setItem(ASSET_KEY, asel0.value); } catch (e) {} location.href = location.pathname; });
+  asel0.addEventListener("change", () => { try { localStorage.setItem(ASSET_KEY, asel0.value); } catch (e) {} location.href = location.pathname + location.hash; });
   let D = window.BTC_DATA, TRADED = null;
   if (!IS_BTC) {
     // 하루 단위 날짜로 펼치고, 주말·휴일은 직전 거래일 종가로 채움 (TRADED = 실제 거래일)
@@ -840,6 +905,136 @@ svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
   }
   renderAll();
   let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { renderAnchor(); renderYTD(); renderRoll(); renderDCA(); }, 150); });
+
+  // ================= 카드형 화면 (2026-12-08): 왼쪽 분류 메뉴 + 카드 격자, 카드를 누르면 그 카드 하나 크게
+  // 주소: #/ 전체 · #/c/분류 · #/p/카드 (anchor·month·quarter·ytd·run·roll·dca·since). 브라우저 뒤로 가기로 목록 복귀
+  (function () {
+    const NS2 = "http://www.w3.org/2000/svg";
+    const mk = (tag, a, parent) => { const e = document.createElementNS(NS2, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e; };
+    const PW = 300, PH = 118;
+    const box = () => mk("svg", { viewBox: `0 0 ${PW} ${PH}`, preserveAspectRatio: "none", "aria-hidden": "true" });
+    const COLS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)"];
+    // 여러 선 (각 선 = [[x, y], ...]), 같은 눈금
+    function lines(list, o) {
+      o = o || {}; const svg = box(); const all = list.flat(); if (all.length < 2) return svg;
+      const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const X = (x) => 6 + (x - x0) / (x1 - x0 || 1) * (PW - 12), Y = (y) => 10 + (1 - (y - y0) / (y1 - y0 || 1)) * (PH - 20);
+      if (o.zero != null && o.zero > y0 && o.zero < y1) mk("line", { x1: 0, x2: PW, y1: Y(o.zero), y2: Y(o.zero), stroke: "var(--axis)", "stroke-dasharray": "3 3", "vector-effect": "non-scaling-stroke" }, svg);
+      list.forEach((L, n) => { if (L.length < 2) return; const d = L.map((p, j) => (j ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join("");
+        if (o.fill) mk("path", { d: d + `L${X(L[L.length - 1][0]).toFixed(1)} ${PH}L${X(L[0][0]).toFixed(1)} ${PH}Z`, fill: o.color || COLS[n % 5], "fill-opacity": 0.13 }, svg);
+        mk("path", { d, fill: "none", stroke: o.color || COLS[n % 5], "stroke-width": 1.6, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }, svg); });
+      return svg;
+    }
+    const heatCol = (r) => r == null ? "var(--wash)" : `rgba(var(${r >= 0 ? "--up-rgb" : "--down-rgb"}),${Math.min(0.9, 0.18 + Math.abs(r) * 1.6).toFixed(2)})`;
+    function grid(rows, ncol) { // rows: [[값...], ...]
+      const svg = box(), nr = rows.length; if (!nr) return svg;
+      const cw = (PW - 12) / ncol, ch = (PH - 12) / nr;
+      rows.forEach((r, y) => r.forEach((v, x) => mk("rect", { x: (6 + x * cw + 1).toFixed(1), y: (6 + y * ch + 1).toFixed(1), width: (cw - 2).toFixed(1), height: (ch - 2).toFixed(1), rx: 2, fill: heatCol(v) }, svg)));
+      return svg;
+    }
+    const step = (a, b, n) => Math.max(1, Math.ceil((b - a) / n));
+    const lastOf = (pref) => { let k = -1; for (let i = pFirst; i <= pLast; i++) if (P[i] != null && dates[i].startsWith(pref)) k = i; return k; };
+    const prevEnd = (i) => { let k = i - 1; while (k >= 0 && P[k] == null) k--; return k; };
+    function periodRows(years, cols, keyOf) {
+      return years.map((y) => cols.map((c) => { const range = keyOf(y, c); let a = -1, b = -1; for (let i = pFirst; i <= pLast; i++) if (P[i] != null && range(dates[i])) { if (a < 0) a = i; b = i; }
+        if (a < 0) return null; const s0 = prevEnd(a); return s0 >= 0 ? P[b] / P[s0] - 1 : null; }));
+    }
+    const lastYear = +dates[pLast].slice(0, 4), YEARS = []; for (let y = lastYear - 7; y <= lastYear; y++) if (y >= +dates[pFirst].slice(0, 4)) YEARS.push(y);
+
+    const ITEMS = [
+      { id: "anchor", sec: "anchorCard", cat: "사이클 비교", title: "기준점 이후 ROI", desc: "사이클 바닥·고점·반감기·이벤트 날짜를 0일로 맞춰 그 뒤 수익률을 겹쳐 봐요.",
+        preview: () => lines(HALVINGS.filter((d) => idxOf(d) <= pLast).map((d) => { const s0 = nextPriced(idxOf(d)); if (s0 < 0) return []; const out = []; for (let i = s0; i <= Math.min(pLast, s0 + 1460); i += 8) if (P[i] != null) out.push([i - s0, Math.log(P[i] / P[s0])]); return out; }), { zero: 0 }),
+        info: { "보는 법": "기준점 묶음(사이클 바닥·고점·반감기·이벤트)을 고르면 각 날짜를 0일로 맞춰 선을 겹쳐 그려요. 지금 사이클 선이 과거 선들 사이 어디쯤인지 보세요. 아래 칩으로 선을 끄고 켤 수 있고, '이전'을 고르면 기준일 전 구간도 보여요. 연준 금리 차트를 같이 켜면 같은 날짜 축으로 금리 흐름을 볼 수 있어요." } },
+      { id: "roll", sec: "rollCard", cat: "사이클 비교", title: "롤링 ROI 밴드", desc: "매일 'N일 전에 샀다면 지금 몇 %'를 이어 그린 선과 하위 10%·중앙값·상위 10% 기준선.",
+        preview: () => { const s0 = Math.max(pFirst + 365, idxOf("2019-01-01")), o = []; for (let i = s0; i <= pLast; i += step(s0, pLast, 160)) if (P[i] != null && P[i - 365] != null) o.push([i, P[i] / P[i - 365] - 1]); return lines([o], { zero: 0, color: "var(--s1)", fill: true }); },
+        info: { "보는 법": "선이 상위 10% 점선 위면 N일 보유 수익률이 역사적으로 아주 높은 구간(과열), 하위 10% 아래면 아주 나쁜 구간(바닥권)이에요. N(30일~4년)과 표시 기간을 바꿔 볼 수 있어요." } },
+      { id: "month", sec: "monthCard", cat: "기간별 수익률", title: "월별 수익률", desc: "연도 × 월 표. 전월 말 종가 → 해당 월 말 종가. 아래에 월별 평균·중앙값·상승 비율.",
+        preview: () => grid(periodRows(YEARS, [...Array(12).keys()], (y, m) => (d) => d.startsWith(`${y}-${String(m + 1).padStart(2, "0")}`)), 12),
+        info: { "보는 법": "빨강은 상승, 파랑은 하락, 진할수록 크게 움직인 달이에요. 표 아래 통계로 '어느 달이 평소에 강했는지'를 보되, 표본이 10여 개뿐이라 우연일 수 있어요. 점선 칸은 아직 진행 중인 달." } },
+      { id: "quarter", sec: "quarterCard", cat: "기간별 수익률", title: "분기별 수익률", desc: "연도 × 분기 표. 전 분기 말 → 해당 분기 말.",
+        preview: () => grid(periodRows(YEARS, [0, 1, 2, 3], (y, q) => (d) => d.startsWith(String(y)) && Math.floor((+d.slice(5, 7) - 1) / 3) === q), 4),
+        info: { "보는 법": "월별 표보다 덜 출렁여 큰 흐름을 보기 좋아요. 빨강 상승·파랑 하락, 진할수록 큰 변화." } },
+      { id: "ytd", sec: "ytdCard", cat: "기간별 수익률", title: "연간 누적 수익률 (YTD)", desc: "매년 1월 1일을 0%로 맞춰 그해 수익률이 어떻게 쌓였는지 연도끼리 비교.",
+        preview: () => lines([lastYear - 3, lastYear - 2, lastYear - 1, lastYear].map((y) => { const s0 = lastOf(String(y - 1)); if (s0 < 0) return []; const o = []; for (let i = s0 + 1; i <= pLast && dates[i] < `${y + 1}`; i += 4) if (P[i] != null) o.push([i - s0, P[i] / P[s0] - 1]); return o; }), { zero: 0 }),
+        info: { "보는 법": "칩에서 연도를 최대 5개 골라 같은 날짜(1월 1일부터 며칠째)끼리 비교해요. 올해 선이 과거 해들보다 위인지 아래인지로 올해 성적을 가늠할 수 있어요." } },
+      { id: "run", sec: "runCard", cat: "매수 시뮬레이션", title: "그날 샀다면? (ROI 실행)", desc: "매수일을 고르면 그날부터 지금까지의 수익률·연환산·최대 낙폭을 계산해요.",
+        preview: () => { const o = []; for (let i = pFirst; i <= pLast; i += step(pFirst, pLast, 160)) if (P[i] > 0) o.push([i, Math.log(P[i])]); return lines([o], { color: "var(--s1)", fill: true }); },
+        info: { "보는 법": "날짜 칸에서 매수일을 고르거나 빠른 버튼(1년 전 등)을 누르세요. 수익률과 함께 그 사이 최대 낙폭을 보면 '버틸 수 있었을지'를 가늠할 수 있어요." } },
+      { id: "dca", sec: "dcaCard", cat: "매수 시뮬레이션", title: "DCA 하기 좋은 날 · 요일별 수익률", desc: "매주(매월) 같은 금액을 어느 요일·날짜에 샀을 때 평균 매입단가가 가장 쌌는지.",
+        preview: () => { const s0 = Math.max(pFirst + 1, pLast - 1460), sum = [0, 0, 0, 0, 0, 0, 0], cnt = [0, 0, 0, 0, 0, 0, 0]; let tot = 0, tn = 0;
+          for (let i = s0; i <= pLast; i++) if (P[i] > 0 && (!TRADED || TRADED[i])) { const w = new Date(dates[i] + "T00:00:00Z").getUTCDay(); sum[w] += 1 / P[i]; cnt[w]++; tot += 1 / P[i]; tn++; }
+          const base = tn / tot, v = [1, 2, 3, 4, 5, 6, 0].map((w) => cnt[w] ? (cnt[w] / sum[w]) / base - 1 : 0), svg = box(), m = Math.max(1e-4, ...v.map(Math.abs)), bw = (PW - 12) / 7;
+          mk("line", { x1: 0, x2: PW, y1: PH / 2, y2: PH / 2, stroke: "var(--axis)" }, svg);
+          v.forEach((x, n) => { const h = Math.abs(x) / m * (PH / 2 - 12); mk("rect", { x: (6 + n * bw + 4).toFixed(1), y: (x >= 0 ? PH / 2 - h : PH / 2).toFixed(1), width: (bw - 8).toFixed(1), height: Math.max(1, h).toFixed(1), rx: 2, fill: x >= 0 ? "var(--up)" : "var(--down)", opacity: 0.85 }, svg); });
+          return svg; },
+        info: { "보는 법": "막대가 아래(파랑)로 길수록 그 요일·날짜에 샀을 때 평균 단가가 쌌다는 뜻이에요. 차이가 1~2% 안쪽이면 사실상 우연 수준이라, 요일보다 꾸준히 사는 것이 훨씬 중요해요. 기간을 바꿔 결과가 유지되는지 보세요." } },
+      { id: "since", sec: "sinceCard", cat: "기록", title: "마지막으로 ~한 뒤 경과 일수", desc: "하루 ±10%, 고점 대비 −50% 같은 일이 마지막으로 언제 있었고 얼마나 지났는지.",
+        preview: () => { let ath = 0; const o = []; for (let i = pFirst; i <= pLast; i++) { if (P[i] == null) continue; ath = Math.max(ath, P[i]); if ((i - pFirst) % step(pFirst, pLast, 160) === 0) o.push([i, P[i] / ath - 1]); } return lines([o], { color: "var(--s2)", fill: true }); },
+        info: { "보는 법": "기준값(하루 변동 %, 고점 대비 %, 30일 변동 %)을 바꾸면 표가 다시 계산돼요. '최장 공백'보다 지금 공백이 길면 '진행 중'으로 표시돼 이례적으로 조용한 시기라는 뜻이에요." } },
+    ];
+    const CATS = ["사이클 비교", "기간별 수익률", "매수 시뮬레이션", "기록"];
+    const ALL_SECS = ITEMS.map((it) => it.sec);
+    const itemsOf = (c) => ITEMS.filter((it) => it.cat === c);
+    const byId = {}; ITEMS.forEach((it) => (byId[it.id] = it));
+    const cardEl = {};
+    function card(it) {
+      if (cardEl[it.id]) return cardEl[it.id];
+      const a = el("a", { class: "ccard", href: "#/p/" + it.id }), pv = el("div", { class: "pv" });
+      try { pv.appendChild(it.preview()); } catch (e) { console.warn("미리보기 실패", it.id, e); }
+      const bd = el("div", { class: "bd" }); bd.append(el("div", { class: "tt" }, it.title), el("div", { class: "ds" }, it.desc));
+      const ft = el("div", { class: "ft" }); ft.append(el("span", { class: "tag" }, it.cat), el("span", null, dates[pLast])); bd.appendChild(ft);
+      a.append(pv, bd); return (cardEl[it.id] = a);
+    }
+    function renderSide(cat, cur) {
+      const side = $("side"); side.textContent = "";
+      const link = (href, text, n, on, parent) => { const a = el("a", { href }); a.appendChild(el("span", null, text)); if (n != null) a.appendChild(el("span", { class: "n" }, n)); if (on) { a.classList.add("on"); a.setAttribute("aria-current", "page"); } (parent || side).appendChild(a); return a; };
+      link("#/", "전체", ITEMS.length, !cat && !cur);
+      CATS.forEach((c) => {
+        link("#/c/" + encodeURIComponent(c), c, itemsOf(c).length, cat === c || (cur && cur.cat === c));
+        if (cur && cur.cat === c) { const sub = el("div", { class: "subl" }); itemsOf(c).forEach((it) => { const a = el("a", { href: "#/p/" + it.id }, it.title); if (it === cur) { a.classList.add("on"); a.setAttribute("aria-current", "page"); } sub.appendChild(a); }); side.appendChild(sub); }
+      });
+    }
+    let cur = null, cameFromList = false; const listScroll = {};
+    const baseTitle = document.title;
+    function showHome(cat) {
+      $("detailView").hidden = true; $("homeView").hidden = false;
+      $("homeTitle").textContent = cat || "전체"; const list = cat ? itemsOf(cat) : ITEMS; $("homeCount").textContent = `카드 ${list.length}개`;
+      $("tilesBox").hidden = !!cat;
+      const g0 = $("grid"); g0.textContent = "";
+      (cat ? [cat] : CATS).forEach((c) => {
+        if (!cat) { const h = el("div", { class: "sechead" }); h.append(el("a", { href: "#/c/" + encodeURIComponent(c) }, c), el("span", { class: "sub" }, itemsOf(c).length + "개")); g0.appendChild(h); }
+        const g = el("div", { class: "grid" }); itemsOf(c).forEach((it) => g.appendChild(card(it))); g0.appendChild(g);
+      });
+      cur = null; renderSide(cat || null, null); document.title = (cat ? cat + " · " : "") + baseTitle;
+      const y = listScroll[location.hash || "#/"] || 0; requestAnimationFrame(() => window.scrollTo(0, y));
+    }
+    function showDetail(it) {
+      $("homeView").hidden = true; $("detailView").hidden = false;
+      ALL_SECS.forEach((id) => { $(id).hidden = id !== it.sec; });
+      cur = it; renderSide(null, it);
+      const cr = $("dCrumb"); cr.textContent = ""; cr.appendChild(el("a", { href: "#/c/" + encodeURIComponent(it.cat) }, it.cat));
+      $("dTitle").textContent = it.title; document.title = it.title + " · " + baseTitle;
+      $("dragHint").hidden = !["anchor", "roll", "ytd"].includes(it.id);
+      const ib = $("infoCard"); ib.textContent = "";
+      [["설명", it.desc], ["보는 법", it.info["보는 법"]], ["데이터 출처", $("footNote").textContent.trim()]].forEach(([h, t]) => { ib.append(el("h3", null, h), el("p", null, t)); });
+      window.scrollTo(0, 0);
+      window.dispatchEvent(new Event("resize"));   // 숨어 있던 차트는 폭을 몰라 다시 그림
+    }
+    function route() {
+      const h = decodeURIComponent(location.hash.replace(/^#/, "")); let m;
+      const wasList = !cur;
+      if ((m = h.match(/^\/p\/(.+)$/)) && byId[m[1]]) { cameFromList = wasList; return showDetail(byId[m[1]]); }
+      if ((m = h.match(/^\/c\/(.+)$/)) && CATS.includes(m[1])) return showHome(m[1]);
+      if (h && h !== "/") history.replaceState(null, "", "#/");
+      showHome(null);
+    }
+    window.addEventListener("scroll", () => { if (!cur) listScroll[location.hash || "#/"] = window.scrollY; }, { passive: true });
+    window.addEventListener("hashchange", route);
+    $("backBtn").addEventListener("click", () => { if (cameFromList && history.length > 1) history.back(); else location.hash = "#/c/" + encodeURIComponent(cur ? cur.cat : ""); });
+    $("footNote").hidden = true;   // 카드 상세의 '데이터 출처'로 옮김
+    route();
+  })();
   if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { heatTable("monthly", MCOLS, "m", 0.5); heatTable("quarterly", [[1, "Q1"], [2, "Q2"], [3, "Q3"], [4, "Q4"]], "q", 1); });
 })();
 </script>

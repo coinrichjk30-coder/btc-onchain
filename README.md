@@ -144,3 +144,7 @@
 - DefiLlama는 2020년 초까지 USDT를 덜 잡고 있어 그날 값과 Coin Metrics USDT 시총 중 큰 값을 씀.
 - RSI = 와일더 14일, EMA = RSI의 14일 지수이동평균, 시그널 = EMA의 9일 지수이동평균(`stable_ratio_rsi`·`_ema`·`_sig`). 위 차트는 로그 가격 점을 RSI로 칠함(20 이하 파랑 → 40 초록 → 60 주황 → 80 이상 빨강), 아래는 RSI·EMA·시그널과 70/30 기준선.
 - 외부 사이트(Alphractal Stablecoin Ratio Channel)를 참고한 자체 버전이라 숫자·모양이 같지 않음.
+
+## ROI 분석 카드형 화면 (2026-12-08, roi.html)
+- 대시보드와 같은 방식: 왼쪽 분류(사이클 비교·기간별 수익률·매수 시뮬레이션·기록) + 카드 8장, 누르면 그 카드 하나 크게 + 설명·보는 법·데이터 출처.
+- 주소 `#/p/<anchor|roll|month|quarter|ytd|run|dca|since>`. 자산을 바꿔도 보던 카드 그대로(주소의 해시 유지).
