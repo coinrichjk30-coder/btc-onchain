@@ -137,6 +137,7 @@ button.back { white-space: nowrap; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 }
 .dhead .layoutbar { margin: 0 0 0 auto; }
+.info .moved { margin: 6px 0 0 !important; font-size: 13px; color: var(--ink-2); line-height: 1.65; display: block; }
 </style>
 <script src="data/data.js"></script>
 <script src="data/stocks.js"></script>
@@ -189,11 +190,12 @@ button.back { white-space: nowrap; }
     <div class="chips" id="anchorChips"></div>
     <div class="chartwrap"><svg id="anchorSvg" tabindex="0" role="img" aria-label="기준점 이후 수익률 비교 차트"></svg></div>
     <div class="row" style="margin-top:8px;justify-content:space-between">
-      <span class="sub" id="rateHead">연준 기준금리 (목표 범위 상단, %) — 위 차트와 같은 날짜 축. 확대하면 같이 움직여요</span>
+      <span class="sub" id="rateHead">연준 기준금리 (목표 범위 상단, %)</span>
       <label class="inl" style="cursor:pointer"><input type="checkbox" id="rateOn"> 연준 금리 차트 같이 보기</label>
     </div>
     <div class="chartwrap" id="rateWrap"><svg id="rateSvg" tabindex="0" role="img" aria-label="기준일 전후 연준 기준금리 차트"></svg></div>
     <div class="tablewrap" style="margin-top:10px"><table id="anchorTable"></table></div>
+    <p class="note">연준 금리 차트는 위 차트와 같은 날짜 축이라 확대하면 같이 움직여요.</p>
     <p class="note" id="anchorNote"></p>
   </section>
 
@@ -1009,6 +1011,16 @@ button.back { white-space: nowrap; }
       cur = null; renderSide(cat || null, null); document.title = (cat ? cat + " · " : "") + baseTitle;
       const y = listScroll[location.hash || "#/"] || 0; requestAnimationFrame(() => window.scrollTo(0, y));
     }
+    // 카드 안 설명 글(제목 옆 부연·차트 아래 메모)은 화면에서 빼서 아래 설명 영역으로 옮김 (2026-12-08 "이런 설명들은 다 아래로 빼줘")
+    // 노드를 그대로 옮기므로 id로 글을 바꾸는 기존 코드가 그대로 동작. 안 쓰일 땐 숨은 보관함에 둬서 문서에서 빠지지 않게 함
+    const park = el("div", { id: "descPark", hidden: "" }); document.body.appendChild(park);
+    const EXTRA = {};
+    ALL_SECS.forEach((id) => {
+      const sec = $(id), arr = [];
+      sec.querySelectorAll(".cardhead h2 + .sub").forEach((sp) => { const p = el("p", { class: "moved" }); p.appendChild(sp); park.appendChild(p); arr.push(p); });
+      sec.querySelectorAll("p.note").forEach((p) => { p.classList.add("moved"); park.appendChild(p); arr.push(p); });
+      EXTRA[id] = arr;
+    });
     function showDetail(it) {
       $("homeView").hidden = true; $("detailView").hidden = false;
       ALL_SECS.forEach((id) => { $(id).hidden = id !== it.sec; });
@@ -1016,8 +1028,12 @@ button.back { white-space: nowrap; }
       const cr = $("dCrumb"); cr.textContent = ""; cr.appendChild(el("a", { href: "#/c/" + encodeURIComponent(it.cat) }, it.cat));
       $("dTitle").textContent = it.title; document.title = it.title + " · " + baseTitle;
       $("dragHint").hidden = !["anchor", "roll", "ytd"].includes(it.id);
-      const ib = $("infoCard"); ib.textContent = "";
-      [["설명", it.desc], ["보는 법", it.info["보는 법"]], ["데이터 출처", $("footNote").textContent.trim()]].forEach(([h, t]) => { ib.append(el("h3", null, h), el("p", null, t)); });
+      const ib = $("infoCard");
+      ib.querySelectorAll(".moved").forEach((n) => park.appendChild(n)); ib.textContent = "";
+      [["설명", it.desc], ["보는 법", it.info["보는 법"]], ["데이터 출처", $("footNote").textContent.trim()]].forEach(([h, t]) => {
+        ib.append(el("h3", null, h), el("p", null, t));
+        if (h === "설명" && EXTRA[it.sec].length) { ib.appendChild(el("h3", null, "자세히")); EXTRA[it.sec].forEach((n) => ib.appendChild(n)); }
+      });
       window.scrollTo(0, 0);
       window.dispatchEvent(new Event("resize"));   // 숨어 있던 차트는 폭을 몰라 다시 그림
     }

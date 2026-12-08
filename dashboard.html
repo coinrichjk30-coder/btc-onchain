@@ -160,6 +160,7 @@ button.back { white-space: nowrap; }
 .info h3:first-child { margin-top: 0; }
 .info p { margin: 0; color: var(--ink-2); line-height: 1.65; }
 .info a { color: var(--accent); }
+.info .moved { margin: 6px 0 0 !important; font-size: 13px; color: var(--ink-2); line-height: 1.65; display: block; }
 @media (max-width: 820px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .side { position: static; max-height: none; display: flex; overflow-x: auto; gap: 4px; padding: 0 0 6px; }
@@ -977,7 +978,7 @@ button.back { white-space: nowrap; }
   function renderCharts() {
     if (!R) return;
     const k2 = state.chartKey && S[state.chartKey] ? state.chartKey : (R.conds[0] ? R.conds[0].k : "mvrv");
-    chartKeySel.value = k2; $("chartDesc").textContent = M[k2].desc;
+    chartKeySel.value = k2; $("chartDesc").textContent = M[k2].label + " — " + M[k2].desc;
     const thr = []; R.conds.forEach((c) => { if (c.k === k2 && !c.ref) { thr.push(c.a); if (c.op === "between") thr.push(c.b); } });
     const ovOn = !!state.overlay && k2 !== TK, ovShared = ovOn && M[k2].unit === M[TK].unit, padR = ovOn && !ovShared ? 70 : PAD.r;
     $("ovl").checked = !!state.overlay; $("ovl").disabled = k2 === TK;
@@ -1698,7 +1699,7 @@ button.back { white-space: nowrap; }
     let B1 = null, B2 = null, bTip = null;
     function renderBear() {
       const { si, ei } = bRange(), Hs = BH.find((b) => b[1] === state.bearH), k2 = state.bearKey;
-      bKey.value = k2; $("bKeyDesc").textContent = M[k2] ? M[k2].desc : "";
+      bKey.value = k2; $("bKeyDesc").textContent = M[k2] ? M[k2].label + " — " + M[k2].desc : "";
       const ovOn = !!state.bearOvl && k2 !== "price" && k2 !== "realized_price";
       $("bOvl").disabled = k2 === "price" || k2 === "realized_price";
       $("bOvlLegend").style.display = ovOn ? "" : "none"; $("bOvlName").textContent = ovOn ? M[k2].label + " (오른쪽 축)" : "";
@@ -1844,7 +1845,7 @@ button.back { white-space: nowrap; }
       if (typeof R === "undefined" || !R) return;
       const pk = plotKey(), H = HEIGHTS.find((h) => h[1] === rh), rg = range();
       const padR = ovl ? 70 : PAD.r;
-      $("rDesc").textContent = M[key].desc;
+      $("rDesc").textContent = M[key].label + " — " + M[key].desc;
       $("rOvl").checked = ovl; $("rOvlLegend").style.display = ovl ? "" : "none"; $("rOvlName").textContent = M[pk].label + " (오른쪽 축)";
       C1 = drawChart($("r1"), "price", H[2], { color: "var(--price)", overlay: ovl ? pk : null, padR, range: rg, ovRange: [0, 1] });
       C2 = drawChart($("r2"), pk, H[3], { color: "var(--metric)", padR, range: rg, yRange: [0, 1], thresholds: [0.2, 0.8], thrLabel: (v) => v > 0.5 ? "과열 기준 0.8" : "바닥 기준 0.2" });
@@ -2620,11 +2621,37 @@ button.back { white-space: nowrap; }
       curItem = null; renderSide(cat || null, null);
       document.title = (cat ? cat + " · " : "") + "BTC 온체인 노트";
     }
+    // 카드 안 설명 글(차트 사이·카드 위아래의 설명 문단)은 화면에서 빼서 아래 설명 영역으로 옮김 (2026-12-08 "이런 설명들은 다 아래로 빼줘")
+    // 노드를 그대로 옮기므로 id로 글을 바꾸는 기존 코드(지표 드롭다운 등)가 그대로 동작. 안 쓰일 땐 숨은 보관함에 둬서 문서에서 빠지지 않게 함
+    const park = el("div", { id: "descPark", hidden: "" }); document.body.appendChild(park);
+    const KEYDESC = { chartCard: "chartDesc", bearCard: "bKeyDesc", riskCard: "rDesc" }, EXTRA = {};
+    ALL_SECS.forEach((id) => {
+      const sec = $(id); if (!sec || ["condCard", "glossCard", "epCard"].includes(id)) return;
+      const o = { key: null, more: [] };
+      if (KEYDESC[id]) { const sp = $(KEYDESC[id]); let p = sp; if (sp.tagName === "P") sp.classList.add("moved"); else { p = el("p", { class: "moved" }); p.appendChild(sp); } park.appendChild(p); o.key = p; }
+      sec.querySelectorAll("p.sub, p.note").forEach((p) => {
+        if (/muted/.test(p.getAttribute("style") || "") || p.closest("#manualBox") || p.closest(".tablewrap")) return;
+        p.classList.add("moved"); park.appendChild(p); o.more.push(p);
+      });
+      EXTRA[id] = o;
+    });
     function renderInfo(it) {
-      const box = $("infoCard"); box.textContent = "";
+      const box = $("infoCard");
+      box.querySelectorAll(".moved").forEach((n) => park.appendChild(n));
+      box.textContent = "";
       const inf = it.info ? it.info() : null;
       box.hidden = !inf; if (!inf) return;
-      Object.keys(inf).forEach((h) => { if (!inf[h]) return; box.appendChild(el("h3", null, h)); box.appendChild(el("p", null, inf[h])); });
+      const secs = it.sections.map((id) => EXTRA[id]).filter(Boolean);
+      const d0 = inf["설명"] || "";   // 아래 차트 지표가 이 카드 지표 자신이면 설명과 같은 글이라 뺌
+      const keys = secs.map((o) => o.key).filter((n) => n && !(it.k && n.querySelector && n.querySelector("#chartDesc")) && !(d0 && n.textContent.endsWith(d0)));
+      const more = [].concat(...secs.map((o) => o.more));
+      const extra = () => {
+        if (keys.length) { box.appendChild(el("h3", null, "아래 차트 지표")); keys.forEach((n) => box.appendChild(n)); }
+        if (more.length) { box.appendChild(el("h3", null, "자세히")); more.forEach((n) => box.appendChild(n)); }
+      };
+      let done = false;
+      Object.keys(inf).forEach((h) => { if (!inf[h]) return; box.appendChild(el("h3", null, h)); box.appendChild(el("p", null, inf[h])); if (h === "설명") { extra(); done = true; } });
+      if (!done) extra();
       if (it.id.startsWith("m:")) { const p = el("p", { style: "margin-top:10px" }); const a = el("a", { href: "#/c/" + encodeURIComponent(it.cat) }, `'${it.cat}' 분류의 다른 차트 보기 →`); p.appendChild(a); box.appendChild(p); }
     }
     function setHead(it) {
@@ -2675,6 +2702,8 @@ button.back { white-space: nowrap; }
       const it = byId["p:macro-" + b.dataset.id]; if (!it) return;
       history.replaceState(null, "", "#/p/macro-" + b.dataset.id); curItem = it; setHead(it);
     });
+    // 아래 차트 지표를 바꾸면 설명 영역도 다시 맞춤(같은 글 빼기 등)
+    ["rKey", "bKey"].forEach((id) => { if ($(id)) $(id).addEventListener("change", () => { if (curItem) renderInfo(curItem); }); });
     route();
   })();
 })();
