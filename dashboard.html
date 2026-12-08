@@ -1000,7 +1000,7 @@ button.back { white-space: nowrap; }
     });
     tip.textContent = "";
     tip.appendChild(el("div", { class: "d" }, dates[i] + (R.hit[i] ? "  · 조건 충족" : "")));
-    const row = (k, color) => { const r = el("div", { class: "r" }); const key = el("span", { class: "k" }); key.style.background = color; r.append(key, el("b", null, fmt(k, S[k][i])), el("span", { class: "n" }, M[k].label)); tip.appendChild(r); };
+    const row = (k, color) => { if (!S[k] || !M[k]) return; const r = el("div", { class: "r" }); const key = el("span", { class: "k" }); key.style.background = color; r.append(key, el("b", null, fmt(k, S[k][i])), el("span", { class: "n" }, M[k].label)); tip.appendChild(r); };
     row(TK, "var(--price)"); if (C2 && C2.k !== TK) row(C2.k, "var(--metric)");
     const shown = new Set([TK, C2 && C2.k]);
     R.conds.forEach((c) => [c.k, c.ref].forEach((k) => { if (k && !shown.has(k)) { shown.add(k); row(k, "var(--muted)"); } }));
