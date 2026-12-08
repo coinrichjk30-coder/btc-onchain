@@ -65,6 +65,7 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid
 .stars { color: #d9a514; letter-spacing: 1px; font-size: 12px; }
 .badge { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--axis); color: var(--ink-2); white-space: nowrap; }
 .badge.on { border-color: var(--hit-strong); color: var(--ink); background: var(--hit); }
+.badge.bv { border-color: var(--metric2); color: var(--metric2); }
 #nowBox { margin-bottom: 8px; }
 .nowtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .nt { background: var(--surface); border: 1px solid var(--hit-strong); border-radius: 10px; padding: 10px 12px; text-decoration: none; color: inherit; }
@@ -127,6 +128,7 @@ td.sep, th.sep { border-left: 1px solid var(--grid); }
             <li>풋/콜 비율(CBOE 무료 자료 2019년 중단), AAII 개인투자자 설문(회원 전용), CNN 공포·탐욕 지수(공식 장기 자료 없음).</li>
             <li>CFTC COT 투기 포지션, 공매도·대차 수수료, 시장 전체 내부자 매수 비율, 옵션 감마 노출 — 무료로 정리된 장기 시계열이 없어요.</li>
             <li>ISM 제조업 지수 — FRED에서 빠져(유료) 넣지 못했어요.</li>
+            <li><b>Bravos 근거 중 넣지 못한 것</b>: AI 설비투자·하이퍼스케일러 부채(무료 장기 시계열 없음), 중앙은행 금 매입(세계금협회 분기 자료, 무료 장기 없음), 국가부채·이자비용·적자(수십 년 한 방향 추세라 타이밍 신호가 안 됨), 선행지표 '시차 겹치기'(시차를 결과를 보고 골라서 검증 불가), 자사 퀀트 신호(비공개).</li>
             <li>하이일드 스프레드 — FRED가 최근 3년치만 줘서, 장기 판단은 <b>Baa 회사채−10년물 스프레드</b>로 대신했어요(차트에 하이일드도 같이 표시).</li>
           </ul>
         </section>
@@ -242,6 +244,16 @@ function rollExt(a, n, isMax) {          // 지난 n일(오늘 포함) 최솟값
   }
   return o;
 }
+function smaObs(key, n) {                  // 거래일 n개 이동평균(관측일만 사용, 사이 날은 직전 값)
+  const a = S(key), ob = OBS(key), o = NaNarr(), q = []; let sum = 0, last = NaN;
+  for (let i = 0; i < GN; i++) {
+    if (ob[i] && !isNaN(a[i])) { q.push(a[i]); sum += a[i]; if (q.length > n) sum -= q.shift(); last = q.length === n ? sum / n : NaN; }
+    o[i] = last;
+  }
+  return o;
+}
+const smaCal = (a, n) => { const o = NaNarr(); let sum = 0, cnt = 0; for (let i = 0; i < GN; i++) { if (!isNaN(a[i])) { sum += a[i]; cnt++; } if (i >= n && !isNaN(a[i - n])) { sum -= a[i - n]; cnt--; } o[i] = cnt >= n * 0.6 ? sum / cnt : NaN; } return o; };
+const cpiY = () => M("cpiy", () => chgPct(S("cpi"), 365));
 const index100 = (a) => { const o = NaNarr(); let b = NaN; for (let i = 0; i < GN; i++) { if (isNaN(b) && !isNaN(a[i])) b = a[i]; o[i] = a[i] / b * 100; } return o; };
 const sig = (f) => { const o = new Uint8Array(GN); for (let i = 0; i < GN; i++) o[i] = f(i) ? 1 : 0; return o; };
 
@@ -258,22 +270,22 @@ const tName = (k) => (TARGETS.find((t) => t[0] === k) || [k, k])[1];
 
 // ---------- 카드 정의
 // metric: 아래 차트 선들 [{f, name, unit, dec, right?}] (첫 번째가 대표값), refs: 기준선, rules: 신호 규칙
-const CATS = [["val", "밸류에이션"], ["rates", "금리·채권"], ["credit", "신용"], ["macro", "달러·원자재·유동성"], ["sent", "심리·변동성"], ["breadth", "시장 내부"], ["econ", "경기"], ["cycle", "사이클"]];
+const CATS = [["val", "밸류에이션"], ["rates", "금리·채권"], ["infl", "물가·통화량"], ["credit", "신용"], ["macro", "달러·원자재·해외"], ["sent", "심리·변동성"], ["trend", "추세·과열"], ["breadth", "시장 내부"], ["econ", "경기"], ["cycle", "사이클"]];
 const L = (f, name, unit, dec, extra) => Object.assign({ f, name, unit, dec }, extra || {});
 const CARDS = [
-  { id: "cape", cat: "val", stars: 3, title: "쉴러 PER(CAPE) 30 이상이면 장기 수익률이 낮다",
+  { id: "cape", bravos: [14, "S&P PER·CAPE·버핏 지표를 묶어 '1929·2000년 고점보다 비싸다'고 자주 말해요. 그래도 결론은 대개 '이익이 받쳐 주는 한 아직 버블은 이어진다'예요."], cat: "val", stars: 3, title: "쉴러 PER(CAPE) 30 이상이면 장기 수익률이 낮다",
     desc: "물가를 반영한 10년 평균 이익 대비 주가. 30 위는 1929·2000·2021년 같은 고평가 국면.",
     metric: [L(() => S("cape"), "CAPE", "배", 1)], refs: [30, 15], target: "spx", horizons: [365, 1095, 1825, 3650],
     rules: [["CAPE 30 이상", (m) => sig((i) => m[0][i] >= 30)], ["CAPE 35 이상", (m) => sig((i) => m[0][i] >= 35)], ["CAPE 15 이하(저평가)", (m) => sig((i) => m[0][i] <= 15)]],
     how: "단기 타이밍 지표가 아니에요. 1·3년 수익률은 들쭉날쭉하고, 5·10년 수익률에서 차이가 뚜렷해요. 2010년대 이후로는 기준선 자체가 올라가(평균 25 안팎) 30을 넘는 기간이 길어졌어요.",
     src: "쉴러 교수 데이터(datasets/s-and-p-500 깃허브 사본, 월간 1881~). 그달 값은 다음 달에 알 수 있다고 보고 30일 늦춰 반영." },
-  { id: "buffett", cat: "val", stars: 2, title: "버핏 지표(시가총액÷GDP)가 높으면 고평가",
+  { id: "buffett", bravos: [14, "PER·CAPE와 묶어 '복합 밸류에이션이 1929·1965·2000년 고점보다 높다'는 근거로 써요(2026-05)."], cat: "val", stars: 2, title: "버핏 지표(시가총액÷GDP)가 높으면 고평가",
     desc: "주식시장 크기를 경제 규모와 비교. 버핏이 '가장 좋은 단일 밸류에이션 지표'라고 한 비율.",
     metric: [L(() => S("buffett"), "버핏 지표", "%", 0)], refs: [150, 75], target: "spx", horizons: [365, 1095, 1825, 3650],
     rules: [["150% 이상", (m) => sig((i) => m[0][i] >= 150)], ["200% 이상", (m) => sig((i) => m[0][i] >= 200)], ["75% 이하(저평가)", (m) => sig((i) => m[0][i] <= 75)]],
     how: "흔히 쓰는 윌셔5000÷GDP 대신 연준 자금순환표의 비금융기업 주식 시가총액을 써서 숫자 수준이 조금 달라요. 기준선(150%)은 이 데이터 기준으로 정했어요. 분기 자료라 발표까지 약 5개월 늦어요.",
     src: "FRED NCBEILQ027S(비금융기업 주식 시가총액) ÷ GDP, 분기 1945~. 발표 지연 166일 반영." },
-  { id: "pe", cat: "val", stars: 2, title: "S&P 500 PER이 높으면 비싸다 (선행 PER 대신 실적 기준)",
+  { id: "pe", bravos: [14, "'PER 22배면 10년 기대수익 약 0%'(2025-12), '이익이 늘어 PER은 오히려 내려왔다'(2026-06·10) 두 방향으로 다 써요."], cat: "val", stars: 2, title: "S&P 500 PER이 높으면 비싸다 (선행 PER 대신 실적 기준)",
     desc: "주가 ÷ 최근 12개월 이익. 원래 경험칙은 선행 PER 22배인데, 무료 장기 자료가 없어 실적 기준으로 봐요.",
     metric: [L(() => S("pe"), "PER", "배", 1)], refs: [25, 12], target: "spx", horizons: [365, 1095, 1825],
     rules: [["PER 25 이상", (m) => sig((i) => m[0][i] >= 25)], ["PER 12 이하", (m) => sig((i) => m[0][i] <= 12)]],
@@ -286,7 +298,7 @@ const CARDS = [
     how: "1980~90년대처럼 금리가 높았던 시절엔 마이너스가 흔했는데도 주가는 올랐어요. 절대 수준보다 '최근 몇 년 대비 얼마나 낮아졌나'로 보는 편이 나아요.",
     src: "쉴러 데이터 이익수익률(발표 지연 90일) − FRED DGS10(10년물, 1962~)." },
 
-  { id: "curve", cat: "rates", stars: 3, title: "장단기 금리차가 역전되면 12~24개월 안에 경기침체",
+  { id: "curve", bravos: [8, "'최장 역전이 풀린 뒤 1년 안에 침체가 왔다(2020·2007·2001·1989)'고 경고하다가, 2026년엔 같은 스티프닝을 '2027년 중반까지 성장 가속'으로도 해석했어요."], cat: "rates", stars: 3, title: "장단기 금리차가 역전되면 12~24개월 안에 경기침체",
     desc: "10년물−2년물, 10년물−3개월물 금리차. 역전(0 아래)은 가장 유명한 침체 신호.",
     metric: [L(() => S("t10y2y"), "10년−2년", "%p", 2), L(() => S("t10y3m"), "10년−3개월", "%p", 2, { color: "var(--metric2)" })], refs: [0], target: "spx", events: ["rec24"],
     rules: [["10년−2년 역전(0 미만)", (m) => sig((i) => m[0][i] < 0)], ["10년−3개월 역전(0 미만)", (m) => sig((i) => m[1][i] < 0)],
@@ -299,7 +311,7 @@ const CARDS = [
     rules: [["2년물이 기준금리보다 0.5%p 이상 낮음", (m) => sig((i) => m[0][i] <= -0.5)], ["2년물이 기준금리보다 0.5%p 이상 높음", (m) => sig((i) => m[0][i] >= 0.5)]],
     how: "아래 표의 '6개월 안 금리 인하' 확률로 신호가 얼마나 잘 맞았는지 볼 수 있어요. 주가 방향은 인하가 침체 때문인지 아닌지에 따라 갈려요.",
     src: "FRED DGS2(1976~), 기준금리 DFEDTARU(2008-12~, 목표 범위 상단)·DFEDTAR(1982~2008)." },
-  { id: "y10jump", cat: "rates", stars: 2, title: "10년물 금리가 빠르게 오르면 성장주·나스닥이 약하다",
+  { id: "y10jump", bravos: [13, "30년물 5% 돌파(2007년 이후 처음), 10년물 5.25%를 '채권 자경단'·부채 둠루프의 증거로 써요. 아래 '30년물 금리' 카드도 같이 보세요."], cat: "rates", stars: 2, title: "10년물 금리가 빠르게 오르면 성장주·나스닥이 약하다",
     desc: "10년물 금리의 3개월 변화. 미래 이익의 할인율이 오르면 성장주 가치가 깎인다는 논리.",
     metric: [L(() => M("y10c", () => chgAbs(S("dgs10"), 91)), "10년물 3개월 변화", "%p", 2), L(() => S("dgs10"), "10년물 금리(오른쪽)", "%", 2, { right: true, color: "var(--metric2)" })], refs: [0.75, 0], target: "ixic",
     rules: [["3개월 +0.75%p 이상", (m) => sig((i) => m[0][i] >= 0.75)], ["3개월 +1%p 이상", (m) => sig((i) => m[0][i] >= 1)], ["3개월 −0.75%p 이하(급락)", (m) => sig((i) => m[0][i] <= -0.75)]],
@@ -318,7 +330,7 @@ const CARDS = [
     how: "2022년처럼 금리가 크게 움직인 해에는 120 위에 오래 머물렀어요. 급등한 '순간'과 높은 수준이 '이어지는 것'은 의미가 달라요.",
     src: "야후 파이낸스 ^MOVE(2002~)." },
 
-  { id: "creditturn", cat: "credit", stars: 3, title: "신용 스프레드가 바닥에서 올라오기 시작하면 주식 고점이 가깝다",
+  { id: "creditturn", bravos: [5, "'신용시장 → 주식 → 실물 순서로 경고가 온다', 닷컴·2007년에도 CDS·회사채가 주식보다 몇 달 앞섰다는 논리예요."], cat: "credit", stars: 3, title: "신용 스프레드가 바닥에서 올라오기 시작하면 주식 고점이 가깝다",
     desc: "회사채가 국채보다 얼마나 더 이자를 받는지. 바닥에서 벌어지기 시작하면 위험 회피가 시작된 것.",
     metric: [L(() => S("baa10y"), "Baa 회사채 − 10년물", "%p", 2), L(() => S("hy"), "하이일드 스프레드(최근 3년)", "%p", 2, { color: "var(--metric2)" })], refs: [], target: "spx", events: ["rec24"],
     rules: [["1년 최저치보다 +0.5%p 이상 벌어짐", (m) => M("ct05", () => { const mn = rollExt(m[0], 365, false); return sig((i) => m[0][i] - mn[i] >= 0.5); })],
@@ -339,28 +351,30 @@ const CARDS = [
     how: "하이일드 채권은 원래 주식보다 덜 오르므로 비율은 장기적으로 내려가요. 중요한 건 '짧은 기간에 얼마나 빨리 벌어지나'예요.",
     src: "야후 파이낸스 HYG(2007~)·SPY, 분배금 반영 가격." },
 
-  { id: "dollar", cat: "macro", stars: 3, title: "달러가 강해지면 나스닥·신흥국·원자재가 약하다",
+  { id: "dollar", bravos: [11, "'달러 약세 → 해외 주식·원자재 강세', 2026년엔 '금리가 올라도 달러가 약하다 = 탈달러화'로 써요."], cat: "macro", stars: 3, title: "달러가 강해지면 나스닥·신흥국·원자재가 약하다",
     desc: "달러지수(DXY)의 6개월 변화. 강달러는 해외 매출 감소·글로벌 유동성 축소로 이어진다는 논리.",
     metric: [L(() => S("dxy"), "달러지수", "", 1), L(() => M("dxyc", () => chgPct(S("dxy"), 182)), "6개월 변화(오른쪽)", "%", 1, { right: true, color: "var(--metric2)" })], refs: [], target: "ixic",
     rules: [["달러 6개월 +5% 이상(강달러)", (m) => sig((i) => m[1][i] >= 5)], ["달러 6개월 −5% 이하(약달러)", (m) => sig((i) => m[1][i] <= -5)]],
     how: "변화율끼리 상관이 가장 뚜렷한 관계 중 하나예요. 다만 강달러가 이미 많이 진행된 뒤(위기 정점)에는 오히려 주식 바닥과 겹친 적도 많아요.",
     src: "야후 파이낸스 DX-Y.NYB(1971~)." },
-  { id: "netliq", cat: "macro", stars: 2, title: "연준 순유동성이 늘면 주가가 오른다",
+  { id: "netliq", bravos: [4, "재무부 계좌(TGA) 약 1조 달러가 풀리면 유동성이 늘고 약 1년 뒤 물가가 다시 오른다고 봐요(2026-10)."], cat: "macro", stars: 2, title: "연준 순유동성이 늘면 주가가 오른다",
     desc: "연준 총자산 − 재무부 계좌(TGA) − 역레포. 시장에 실제로 풀린 돈을 근사한 값.",
     metric: [L(netliq, "순유동성", "조 달러", 2), L(() => M("nlc", () => chgPct(netliq(), 365)), "1년 변화(오른쪽)", "%", 1, { right: true, color: "var(--metric2)" })], refs: [], target: "spx",
     rules: [["1년 변화 0% 미만(축소)", (m) => sig((i) => m[1][i] < 0)], ["1년 변화 +10% 이상(확대)", (m) => sig((i) => m[1][i] >= 10)]],
     how: "2020~2023년엔 S&P와 놀랍도록 잘 맞아 유명해졌지만, 둘 다 우상향하는 '수준'끼리 비교한 효과가 커요. 변화율로 보면 관계가 훨씬 약해요.",
     src: "FRED WALCL·WTREGEN(2002~), RRPONTSYD." },
-  { id: "cugold", cat: "macro", stars: 2, title: "구리÷금 비율이 오르면 10년물 금리도 오른다",
+  { id: "cugold", bravos: [6, "'금 대비 구리가 사상 최저', 전기화·AI 전력 수요로 구리가 구조적으로 모자라다는 근거로 써요."], cat: "macro", stars: 2, title: "구리÷금 비율이 오르면 10년물 금리도 오른다",
     desc: "경기에 민감한 구리와 안전자산 금의 비율 = 경기 낙관 지표. 군드라흐가 금리 예측에 쓰며 유명해짐.",
     metric: [L(() => M("cug", () => ratio("copper", "gold").map((x) => x * 1000)), "구리÷금 ×1000", "", 2), L(() => S("dgs10"), "10년물 금리(오른쪽)", "%", 2, { right: true, color: "var(--metric2)" })], refs: [], target: "spx",
     rules: [["비율 6개월 −15% 이하(경기 비관)", (m) => M("cug1", () => { const c = chgPct(m[0], 182); return sig((i) => c[i] <= -15); })], ["비율 6개월 +15% 이상(경기 낙관)", (m) => M("cug2", () => { const c = chgPct(m[0], 182); return sig((i) => c[i] >= 15); })]],
     how: "두 선(비율과 10년물)이 같이 움직이는지 보는 게 핵심이에요. 2022년 이후엔 금이 중앙은행 매입으로 따로 오르며 관계가 깨졌어요. 수익률 볼 자산을 미국채(TLT)로 바꿔 보세요.",
     src: "야후 파이낸스 구리(HG=F)·금(GC=F) 선물(2000~), FRED DGS10." },
-  { id: "oil", cat: "macro", stars: 2, title: "유가가 급등하면 6~12개월 뒤 소비 둔화와 침체",
+  { id: "oil", bravos: [9, "'유가를 1년 앞당겨 겹치면 GDP와 맞는다', '$80를 넘을 때마다 S&P가 빠졌다', '12개월 추세보다 30% 넘게 오르면 거의 매번 침체'를 써요. 2026년 이란 전쟁 영상 15편의 핵심 근거예요."], cat: "macro", stars: 2, title: "유가가 급등하면 6~12개월 뒤 소비 둔화와 침체",
     desc: "WTI 유가의 1년 변화. 1973·1990·2008년 침체 전에 유가 급등이 있었어요.",
     metric: [L(() => S("wti"), "WTI", "달러", 1), L(() => M("wtic", () => chgPct(S("wti"), 365)), "1년 변화(오른쪽)", "%", 0, { right: true, color: "var(--metric2)" })], refs: [], target: "spx", events: ["rec24"],
-    rules: [["1년 +50% 이상", (m) => sig((i) => m[1][i] >= 50)], ["1년 +80% 이상", (m) => sig((i) => m[1][i] >= 80)]],
+    rules: [["1년 +50% 이상", (m) => sig((i) => m[1][i] >= 50)], ["1년 +80% 이상", (m) => sig((i) => m[1][i] >= 80)],
+      ["12개월 평균보다 +30% 이상 (Bravos)", (m) => M("oil30", () => { const a = smaCal(m[0], 365); return sig((i) => m[0][i] >= a[i] * 1.3); })],
+      ["$80 위로 올라섬 — 직전 3개월은 아래 (Bravos)", (m) => M("oil80", () => { const mn = rollExt(m[0], 91, false); return sig((i) => m[0][i] >= 80 && mn[i] < 80); })]],
     how: "급락 뒤 반등(2009·2021년)도 1년 +50%로 잡혀요. 이건 경기 회복 신호라 의미가 반대예요. 사례 목록에서 직전 상황을 같이 보세요.",
     src: "FRED DCOILWTICO(1986~)." },
 
@@ -376,20 +390,20 @@ const CARDS = [
     rules: [["역전(1 초과)", (m) => sig((i) => m[0][i] > 1)], ["역전 해소(30일 안에 1.05 넘었다가 0.95 아래로)", (m) => M("vt2", () => { const mx = rollExt(m[0], 30, true); return sig((i) => m[0][i] < 0.95 && mx[i] > 1.05); })]],
     how: "역전 중에 사면 더 빠질 수 있고, 역전이 풀릴 때가 더 좋은 진입 시점이었는지 두 규칙을 바꿔 비교해 보세요.",
     src: "야후 파이낸스 ^VIX, ^VIX3M(2006~)." },
-  { id: "umich", cat: "sent", stars: 2, title: "소비자심리가 극단적으로 낮으면 이후 1년 주식이 좋다",
+  { id: "umich", bravos: [14, "실물은 약하고 금융자산은 강한 'K자' 괴리의 대표 근거예요. '심리는 사상 최저인데 주가는 사상 최고'를 반복해서 보여 줘요."], cat: "sent", stars: 2, title: "소비자심리가 극단적으로 낮으면 이후 1년 주식이 좋다",
     desc: "미시간대 소비자심리지수. 사람들이 가장 비관적일 때가 역발상 매수 기회라는 경험칙.",
     metric: [L(() => S("umcsent"), "소비자심리", "", 1)], refs: [60], target: "spx",
     rules: [["60 이하", (m) => sig((i) => m[0][i] <= 60)], ["55 이하", (m) => sig((i) => m[0][i] <= 55)]],
     how: "물가가 높을 때(1980년, 2022년) 심리가 바닥을 쳤어요. 2022년 6월 사상 최저(50) 무렵이 실제 주식 바닥과 가까웠어요.",
     src: "FRED UMCSENT(월간 1978~, 1952년부터 분기). 발표 지연 28일 반영." },
-  { id: "margin", cat: "sent", stars: 2, title: "신용잔고 증가율이 정점을 찍으면 주가 고점 근처",
+  { id: "margin", bravos: [5, "'신용융자 1년 +45%', '마진부채/GDP가 1929년 수준에 근접'을 버블 근거로 써요."], cat: "sent", stars: 2, title: "신용잔고 증가율이 정점을 찍으면 주가 고점 근처",
     desc: "증권사 마진 대출 잔고의 1년 증가율. 빚내서 투자하는 열기 = 비트코인의 펀딩비 과열과 비슷.",
     metric: [L(() => M("mgc", () => chgPct(S("margin"), 365)), "신용잔고 1년 증가율", "%", 0)], refs: [40, 0], target: "spx",
     rules: [["1년 +40% 이상", (m) => sig((i) => m[0][i] >= 40)], ["1년 −20% 이하(디레버리징)", (m) => sig((i) => m[0][i] <= -20)]],
     how: "FINRA 월간 자료 대신 연준 자금순환표(분기) 값을 써서 해상도가 낮고 약 5개월 늦어요. 1999~2000년, 2007년, 2021년에 증가율이 치솟았어요.",
     src: "FRED BOGZ1FL663067003Q(증권사 마진 계좌 대출, 분기 1945~). 발표 지연 166일 반영." },
 
-  { id: "rspspy", cat: "breadth", stars: 2, title: "동일가중÷시총가중(RSP/SPY)이 떨어지면 소수 대형주 쏠림",
+  { id: "rspspy", bravos: [7, "'AI·빅테크 비중 40%, 닷컴·1929년보다 쏠림이 심하다'는 근거로 써요."], cat: "breadth", stars: 2, title: "동일가중÷시총가중(RSP/SPY)이 떨어지면 소수 대형주 쏠림",
     desc: "비트코인 도미넌스 상승과 비슷한 상태. 쏠림이 오래가면 시장 체력이 약하다는 신호로 봐요.",
     metric: [L(() => M("rs", () => index100(ratio("rsp", "spy"))), "RSP ÷ SPY (시작=100)", "", 1)], refs: [], target: "spx",
     rules: [["1년 −8% 이하(쏠림 심화)", (m) => M("rs1", () => { const c = chgPct(m[0], 365); return sig((i) => c[i] <= -8); })], ["1년 +5% 이상(상승 확산)", (m) => M("rs2", () => { const c = chgPct(m[0], 365); return sig((i) => c[i] >= 5); })]],
@@ -401,7 +415,7 @@ const CARDS = [
     rules: [["3개월 +5% 이상(소형주 강세)", (m) => M("is1", () => { const c = chgPct(m[0], 91); return sig((i) => c[i] >= 5); })], ["3개월 −7% 이하(소형주 약세)", (m) => M("is2", () => { const c = chgPct(m[0], 91); return sig((i) => c[i] <= -7); })]],
     how: "소형주는 빚이 많아 금리에 민감해요. 2년물 금리선과 반대로 움직이는지 같이 보세요.",
     src: "야후 파이낸스 IWM(2000~)·SPY, FRED DGS2." },
-  { id: "soxqqq", cat: "breadth", stars: 2, title: "반도체÷나스닥이 오르면 위험선호",
+  { id: "soxqqq", bravos: [10, "반도체가 'NBER 버블 3조건'을 모두 채웠다며 1999년 나스닥 경로에 겹쳐 봐요. 아래 '버블 3조건' 카드도 같이 보세요."], cat: "breadth", stars: 2, title: "반도체÷나스닥이 오르면 위험선호",
     desc: "SOXX ÷ QQQ. 반도체가 시장을 이끌 때는 위험선호가 강하다는 선행 지표로 많이 봐요.",
     metric: [L(() => M("sq", () => index100(ratio("soxx", "qqq"))), "SOXX ÷ QQQ (시작=100)", "", 1)], refs: [], target: "qqq",
     rules: [["3개월 +10% 이상(반도체 주도)", (m) => M("sq1", () => { const c = chgPct(m[0], 91); return sig((i) => c[i] >= 10); })], ["3개월 −10% 이하(반도체 약세)", (m) => M("sq2", () => { const c = chgPct(m[0], 91); return sig((i) => c[i] <= -10); })]],
@@ -420,13 +434,13 @@ const CARDS = [
     how: "2008년, 2020년, 2023년에 신호가 났어요. 은행 위기가 시스템 위기로 번졌는지(2008) 아닌지(2023)에 따라 결과가 갈렸어요.",
     src: "야후 파이낸스 KRE(2006~)·SPY, 분배금 반영." },
 
-  { id: "sahm", cat: "econ", stars: 3, title: "삼의 법칙: 실업률 3개월 평균이 1년 최저보다 0.5%p 오르면 침체 시작",
+  { id: "sahm", bravos: [19, "실업률 상승은 침체 경고로 쓰지만, '신규 청구는 낮다 = 해고 없는 채용 동결'이라며 판정을 미루는 경우가 많아요."], cat: "econ", stars: 3, title: "삼의 법칙: 실업률 3개월 평균이 1년 최저보다 0.5%p 오르면 침체 시작",
     desc: "실시간 침체 판별 지표. 1970년 이후 침체를 거의 다 잡아냈어요.",
     metric: [L(() => S("sahm"), "삼의 법칙 지표", "%p", 2)], refs: [0.5], target: "spx", events: ["rec12"],
     rules: [["0.5 이상(발동)", (m) => sig((i) => m[0][i] >= 0.5)], ["0.3 이상(경고)", (m) => sig((i) => m[0][i] >= 0.3)]],
     how: "발동 시점엔 이미 침체가 시작된 뒤인 경우가 많아 '예고'보다 '확인' 지표예요. 2024년 8월 발동은 이민 증가로 실업률이 올라간 영향이라 거짓 신호 논란이 있었어요.",
     src: "FRED SAHMREALTIME(당시 발표 기준 실시간 값, 1959~). 발표 지연 35일 반영." },
-  { id: "firstcut", cat: "econ", stars: 3, title: "연준 첫 금리 인하 뒤 주가는 침체 여부에 따라 갈린다",
+  { id: "firstcut", bravos: [29, "가장 많이 쓰는 근거예요. '연준이 내리는 동안은 버블이 이어지고, 인상으로 돌아서면 6~18개월 뒤 고점'(1999·1928·2007)이라는 틀이에요. 2026년 9월 실제 인상 뒤 채널의 중심 논리가 됐어요."], cat: "econ", stars: 3, title: "연준 첫 금리 인하 뒤 주가는 침체 여부에 따라 갈린다",
     desc: "1년 넘게 인하가 없다가 처음 내린 날. 침체가 없으면 상승, 침체가 오면(2001·2007) 하락.",
     metric: [L(fed, "기준금리", "%", 2)], refs: [], target: "spx", events: ["rec12"],
     rules: [["첫 인하(직전 1년 인하 없음)", (m) => M("fc", () => { const f = m[0], o = new Uint8Array(GN);
@@ -435,14 +449,14 @@ const CARDS = [
       let last = -1e9; for (let i = 1; i < GN; i++) { if (f[i] > f[i - 1] + 0.01) { if (i - last > 365) o[i] = 1; last = i; } } return o; })]],
     how: "사례 목록의 '12개월 안 침체' 칸으로 두 갈래를 나눠 보세요. 사례가 열 번 안팎이라 평균보다 하나하나 보는 게 나아요.",
     src: "FRED DFEDTAR(1982~2008), DFEDTARU(2008~), NBER 침체(USREC)." },
-  { id: "claims", cat: "econ", stars: 2, title: "신규 실업수당 청구가 급증하면 침체 경고",
+  { id: "claims", bravos: [19, "'실업률은 오르는데 신규 청구는 1970년대 이후 최저권'이라는 괴리를 근거로 '아직 대량 해고는 없다'고 봐요."], cat: "econ", stars: 2, title: "신규 실업수당 청구가 급증하면 침체 경고",
     desc: "실업수당 신규 청구 4주 평균. 고용 악화를 가장 빨리 보여주는 주간 지표.",
     metric: [L(() => M("cl", () => S("ic4wsa").map((x) => x / 1000)), "청구 4주 평균", "천 건", 0)], refs: [], target: "spx", events: ["rec12"],
     rules: [["1년 최저치보다 +20% 이상", (m) => M("cl1", () => { const mn = rollExt(m[0], 365, false); return sig((i) => m[0][i] >= mn[i] * 1.2); })], ["1년 최저치보다 +30% 이상", (m) => M("cl2", () => { const mn = rollExt(m[0], 365, false); return sig((i) => m[0][i] >= mn[i] * 1.3); })]],
     how: "2020년 코로나 때는 수백만 건으로 치솟아 차트 범위를 크게 벌려요. 드래그로 다른 구간을 확대해 보세요.",
     src: "FRED IC4WSA(1967~). 발표 지연 5일 반영." },
 
-  { id: "midterm", cat: "cycle", stars: 2, title: "대통령 임기 4년 주기: 중간선거 해 저점, 이후 12개월 강세",
+  { id: "midterm", bravos: [1, "'1946년 이후 중간선거 뒤 20번 모두 상승, 평균 약 14%'를 연말 랠리 근거로 썼어요(2026-11)."], cat: "cycle", stars: 2, title: "대통령 임기 4년 주기: 중간선거 해 저점, 이후 12개월 강세",
     desc: "중간선거가 있는 해(2년차) 가을에 사면 이후 1년이 좋았다는 경험칙. 1946년 이후 매번 상승.",
     metric: [L(() => M("spx1y", () => chgPct(S("spx"), 365)), "S&P 500 1년 수익률", "%", 1)], refs: [0], target: "spx", horizons: [91, 182, 365, 730],
     rules: [["중간선거 해 10월 첫 거래일", () => M("mt", () => dateSig((y, m) => y % 4 === 2 && m === 9))],
@@ -452,6 +466,142 @@ const CARDS = [
     extra: "cycle",
     how: "사례가 20번 남짓이고 모두 같은 방향이라 인상적이지만, 그만큼 '우연히 맞은' 가능성도 배제하기 어려워요. 아래 '임기 연차별 평균'도 같이 보세요.",
     src: "야후 파이낸스 ^GSPC(1928~). 중간선거 해 = 연도를 4로 나눈 나머지 2." },
+
+  // ───── Bravos Research 근거에서 추가 (2026-12-09). ★ = 한 채널의 주장이라 검증용
+  { id: "infl35", cat: "infl", stars: 2, bravos: [19, "'인플레 3.5% 룰: 지난 50년 약세장은 모두 물가 3.5% 위에서 왔다(2022·1999·1987, 예외 2020)'. 2% 넘는 상태에서 다시 오르면 연준이 다시 올려 버블이 꺼진다는 논리예요."],
+    title: "물가상승률이 3.5%를 넘으면 약세장 위험 (인플레 3.5% 룰)",
+    desc: "소비자물가(CPI) 1년 상승률. 물가가 다시 오르면 연준이 긴축으로 돌아서고, 그게 약세장을 부른다는 논리.",
+    metric: [L(cpiY, "CPI 1년 상승률", "%", 1), L(() => M("cpiyc", () => chgAbs(cpiY(), 182)), "6개월 변화(오른쪽)", "%p", 1, { right: true, color: "var(--metric2)" })], refs: [3.5, 2], target: "spx", events: ["hike6"],
+    rules: [["CPI 3.5% 이상", (m) => sig((i) => m[0][i] >= 3.5)], ["2% 넘는 상태에서 6개월 새 +1%p 재상승", (m) => sig((i) => m[0][i] >= 2 && m[1][i] >= 1)], ["CPI 2% 이하", (m) => sig((i) => m[0][i] <= 2)]],
+    how: "1970~80년대엔 물가가 10년 넘게 3.5% 위에 있어서 '3.5% 위 = 약세장'이라기보다 '물가가 높은 시대는 주식 실질 수익이 나쁘다'에 가까워요. 첫 돌파 시점을 사례 목록에서 보세요.",
+    src: "FRED CPIAUCSL(월간 1947~). 그달 값은 다음 달 중순 발표 → 45일 늦춰 반영." },
+  { id: "realcash", cat: "infl", stars: 1, bravos: [4, "'현금 금리가 물가보다 높아지면(2019·2007·2000) 그 뒤 침체가 왔다'(2025-12). 반대로 현금 실질금리가 0에 가까우면 대기자금이 주식으로 옮겨 멜트업이 온다고 봐요."],
+    title: "현금 실질금리(3개월 국채−물가)가 플러스로 돌아서면 침체가 가깝다",
+    desc: "3개월 국채금리에서 물가상승률을 뺀 값. 현금만 들고 있어도 물가를 이기면 긴축이 충분히 세다는 뜻.",
+    metric: [L(() => M("rcash", () => map2(S("tb3"), cpiY(), (a, b) => a - b)), "현금 실질금리", "%p", 2)], refs: [0], target: "spx", events: ["rec24"],
+    rules: [["플러스로 전환 (직전 2년 안에 마이너스)", (m) => M("rc1", () => { const mn = rollExt(m[0], 730, false); return sig((i) => m[0][i] > 0 && mn[i] < 0); })], ["+2%p 이상", (m) => sig((i) => m[0][i] >= 2)]],
+    how: "1980~2000년대엔 현금 실질금리가 대부분 플러스여서 '플러스 = 침체'가 아니었어요. '마이너스에서 플러스로 넘어가는 순간'을 첫 규칙으로 봐요.",
+    src: "FRED DTB3(1954~) − CPI 1년 상승률(CPIAUCSL, 45일 지연)." },
+  { id: "m2", cat: "infl", stars: 2, bravos: [8, "'M2가 다시 가속하는 건 1990년대 이후 세 번뿐', '연준이 다시 국채를 사며 대차대조표를 늘린다'를 유동성 강세 근거로 써요."],
+    title: "통화량(M2)이 다시 빠르게 늘면 자산 가격이 오른다",
+    desc: "시중 통화량 M2의 1년 증가율. 돈이 많이 풀리면 주식·금 같은 자산이 먼저 오른다는 논리.",
+    metric: [L(() => M("m2y", () => chgPct(S("m2"), 365)), "M2 1년 증가율", "%", 1)], refs: [0, 10], target: "spx",
+    rules: [["1년 증가율 0% 미만 (축소)", (m) => sig((i) => m[0][i] < 0)], ["1년 증가율 +10% 이상", (m) => sig((i) => m[0][i] >= 10)], ["재가속: 6개월 새 증가율 +3%p 이상", (m) => M("m2a", () => { const c = chgAbs(m[0], 182); return sig((i) => c[i] >= 3); })]],
+    how: "M2가 줄어든 건 1930년대 이후 2022~2023년이 거의 유일해서 사례가 적어요. 2020년엔 +25%까지 치솟았다가 주가·물가가 함께 급등했어요.",
+    src: "FRED M2SL(월간 1959~). 다음 달 하순 발표 → 55일 늦춰 반영." },
+  { id: "cashey", cat: "val", stars: 1, bravos: [4, "'3개월 국채금리와 주식 이익수익률의 격차가 0이 되면 침체, 현금 매력도는 2년 선행'(2026-08), '실질 이익수익률이 마이너스로 가면 약세장'을 써요."],
+    title: "현금 금리가 주식 이익수익률보다 높으면 주식 매력이 떨어진다",
+    desc: "주식 이익수익률(1/PER) − 3개월 국채금리. 0 아래면 위험 없는 현금이 주식 이익보다 더 많이 번다는 뜻.",
+    metric: [L(() => M("cey", () => map2(S("ey"), S("tb3"), (e, t) => e - t)), "이익수익률 − 3개월 국채", "%p", 2)], refs: [0], target: "spx", events: ["rec24"], horizons: [182, 365, 730, 1095],
+    rules: [["0 이하 (현금이 더 매력)", (m) => sig((i) => m[0][i] <= 0)], ["−2%p 이하", (m) => sig((i) => m[0][i] <= -2)]],
+    how: "1980년대처럼 금리가 높았던 시절엔 오래 마이너스였는데도 주가는 크게 올랐어요. 위 '주식위험프리미엄'(10년물 기준)과 비교해 보세요.",
+    src: "쉴러 데이터 이익수익률(90일 지연) − FRED DTB3(1954~)." },
+  { id: "realey", cat: "val", stars: 1, bravos: [4, "'이익수익률 3.3% vs 물가 3%, 역전되면 폭락 직전'(2025-11), '실질 이익수익률 3.5−2.5=+1%, 물가 4%면 마이너스'(2026-03)."],
+    title: "실질 이익수익률(이익수익률−물가)이 마이너스면 약세장",
+    desc: "주식 이익수익률에서 물가상승률을 뺀 값. 주식의 '물가를 뺀 수익 능력'이 0 아래로 내려가는지 봐요.",
+    metric: [L(() => M("rey", () => map2(S("ey"), cpiY(), (e, c) => e - c)), "실질 이익수익률", "%p", 2)], refs: [0, 1], target: "spx",
+    rules: [["0 미만 (마이너스)", (m) => sig((i) => m[0][i] < 0)], ["+1%p 이하", (m) => sig((i) => m[0][i] <= 1)], ["+5%p 이상 (주식이 쌈)", (m) => sig((i) => m[0][i] >= 5)]],
+    how: "1970년대 고물가기와 2021~2022년에 마이너스로 내려갔어요. 물가가 높을 때 주식 밸류에이션이 깎인다는 오래된 관계(일명 'Rule of 20')와 같은 생각이에요.",
+    src: "쉴러 데이터 이익수익률(90일 지연) − CPI 1년 상승률(45일 지연)." },
+  { id: "y30", cat: "rates", stars: 2, bravos: [13, "'30년물이 5%를 넘은 건 2007년 이후 처음', '첫 인하 뒤 1년간 30년물이 오히려 올랐다 = 채권 자경단'. 부채 → 금융억압 → 통화가치 하락 시나리오의 출발점이에요."],
+    title: "30년물 금리가 빠르게 오르면 주식에 부담 (채권 자경단)",
+    desc: "30년 만기 국채금리. 재정적자·물가 걱정으로 장기금리가 오르면 모든 자산의 할인율이 올라가요.",
+    metric: [L(() => S("dgs30"), "30년물 금리", "%", 2), L(() => M("y30c", () => chgAbs(S("dgs30"), 365)), "1년 변화(오른쪽)", "%p", 2, { right: true, color: "var(--metric2)" })], refs: [5], target: "spx",
+    rules: [["1년 +1%p 이상", (m) => sig((i) => m[1][i] >= 1)], ["3년 최고치 경신", (m) => M("y30h", () => { const mx = rollExt(m[0], 1095, true); return sig((i) => m[0][i] >= mx[i] && !isNaN(mx[i - 1095] ?? NaN)); })]],
+    how: "1980년대 초엔 15%에 가까웠어서 '5% = 높다'는 2007년 이후 기준이에요. 2002~2006년엔 30년물 발행이 중단돼 자료가 비어 있어요. 수익률 볼 자산을 미국채(TLT)로 바꿔 보세요.",
+    src: "FRED DGS30(1977~, 2002-02~2006-02 공백)." },
+  { id: "sloos", cat: "credit", stars: 2, bravos: [3, "'1990·2001·2008년 침체 전엔 은행이 대출 기준을 조였다', '금리 역전 → 대출 긴축 → 1년 뒤 경기 둔화' 순서로 써요."],
+    title: "은행이 대출 기준을 크게 조이면 1년 안에 경기 둔화",
+    desc: "연준 대출 담당자 설문(SLOOS): 대기업 대출 기준을 '강화했다'는 은행 비율 − '완화했다' 비율.",
+    metric: [L(() => S("sloos"), "대출기준 강화 순비율", "%", 1)], refs: [0, 20], target: "spx", events: ["rec12"],
+    rules: [["20% 이상", (m) => sig((i) => m[0][i] >= 20)], ["40% 이상", (m) => sig((i) => m[0][i] >= 40)], ["−10% 이하 (완화)", (m) => sig((i) => m[0][i] <= -10)]],
+    how: "분기 설문이라 1년에 4번만 바뀌어요. 2022~2023년엔 40% 넘게 조였는데 침체가 오지 않아 빗나갔어요.",
+    src: "FRED DRTSCILM(분기 1990~). 설문 다음 달 초 발표 → 40일 늦춰 반영." },
+  { id: "yen", cat: "macro", stars: 1, bravos: [4, "'엔화 급등은 카나리아: 2007년 7월 엔 강세 → 6개월 뒤 고점', 엔 캐리 최대 14조 달러가 청산되면 낙폭이 커진다고 봐요(2026-08)."],
+    title: "엔화가 급하게 강해지면(엔 캐리 청산) 미국 주식이 흔들린다",
+    desc: "엔/달러 환율의 3개월 변화. 싼 엔화를 빌려 다른 자산에 투자한 돈(캐리 트레이드)이 되돌아가는지 봐요.",
+    metric: [L(() => S("jpy"), "엔/달러", "엔", 1), L(() => M("jpyc", () => chgPct(S("jpy"), 91)), "3개월 변화(오른쪽)", "%", 1, { right: true, color: "var(--metric2)" })], refs: [], target: "spx",
+    rules: [["엔화 3개월 +8% 이상 강세 (엔/달러 −8%)", (m) => sig((i) => m[1][i] <= -8)], ["엔화 3개월 +8% 이상 약세 (엔/달러 +8%)", (m) => sig((i) => m[1][i] >= 8)]],
+    how: "1998년 10월, 2008년, 2024년 8월처럼 엔 급등이 주식 급락과 겹친 때가 있어요. 엔/달러 숫자가 내려가면 엔화가 강해진 거예요.",
+    src: "FRED DEXJPUS(일간 1971~, 연준 H.10)." },
+  { id: "kospi", cat: "macro", stars: 1, bravos: [1, "'2000년 1월 코스피 고점 → 8개월 뒤 S&P 고점', 2026년 9월엔 '한국 → 미국 6개월 시차'로 고점이 가깝다고 봤어요."],
+    title: "코스피가 먼저 꺾이면 미국 고점이 뒤따른다",
+    desc: "레버리지·반도체 비중이 큰 한국 증시가 미국보다 먼저 꺾이는 '선행 시장'이라는 주장.",
+    metric: [L(() => M("ksdd", () => { const a = S("kospi"), mx = rollExt(a, 365, true); return map2(a, mx, (x, y) => (x / y - 1) * 100); }), "코스피 1년 고점 대비", "%", 1)], refs: [-20], target: "spx",
+    rules: [["코스피 1년 고점 −20% 이하 & S&P 1년 고점 5% 이내", (m) => M("ks20", () => { const sp = S("spx"), mx = rollExt(sp, 365, true); return sig((i) => m[0][i] <= -20 && sp[i] >= mx[i] * 0.95); })], ["코스피 1년 고점 −20% 이하", (m) => sig((i) => m[0][i] <= -20)]],
+    how: "한국만의 이유(1997 외환위기, 2026년 신용융자 청산)로 빠진 때도 많아 '미국 선행'이 맞는지 사례마다 봐야 해요.",
+    src: "야후 파이낸스 ^KS11(1996~)." },
+  { id: "spxgold", cat: "macro", stars: 1, bravos: [3, "'S&P 500/금 비율이 2021년 말 이후 −45%, 2014년 이후 최저' — 금 기준으로 보면 주식은 이미 약세장이라는 근거예요."],
+    title: "S&P 500÷금 비율이 떨어지면 '금 기준' 약세장",
+    desc: "주가를 금값으로 나눈 비율. 달러 대신 금으로 쟀을 때 주식이 오르는지 봐요.",
+    metric: [L(() => M("sg", () => ratio("spx", "gold")), "S&P 500 ÷ 금", "배", 3), L(() => M("sgc", () => chgPct(ratio("spx", "gold"), 365)), "1년 변화(오른쪽)", "%", 0, { right: true, color: "var(--metric2)" })], refs: [], target: "spx",
+    rules: [["1년 −20% 이하 (금이 크게 앞섬)", (m) => sig((i) => m[1][i] <= -20)], ["1년 +20% 이상 (주식이 크게 앞섬)", (m) => sig((i) => m[1][i] >= 20)]],
+    how: "금 선물 자료가 2000년부터라 2000년대 이후만 봐요. 수익률 볼 자산을 금으로 바꿔 '어느 쪽이 이어서 이겼나'도 보세요.",
+    src: "야후 파이낸스 ^GSPC ÷ 금 선물 GC=F(2000~)." },
+  { id: "epu", cat: "sent", stars: 1, bravos: [8, "'정책 불확실성이 급등할 땐 −35% 조정, 내려갈 땐 40년 최대 랠리'(2026-11). 관세·전쟁 국면마다 '불확실성이 풀리면 회복'이라고 봐요."],
+    title: "정책 불확실성이 치솟았다가 꺾이면 반등",
+    desc: "신문 기사에서 '정책·불확실성' 단어 빈도로 만든 경제정책 불확실성 지수(Baker·Bloom·Davis). 30일 평균으로 봐요.",
+    metric: [L(() => M("epu30", () => smaCal(S("epu"), 30)), "불확실성 30일 평균", "", 0)], refs: [250], target: "spx",
+    rules: [["30일 평균 250 이상", (m) => sig((i) => m[0][i] >= 250)], ["6개월 고점(250 이상)에서 40% 하락 (불확실성 해소)", (m) => M("epu2", () => { const mx = rollExt(m[0], 182, true); return sig((i) => mx[i] >= 250 && m[0][i] <= mx[i] * 0.6); })]],
+    how: "2001년 9·11, 2008년, 2020년 코로나, 2025년 관세 때 치솟았어요. 높을 때 산 성과와 꺾일 때 산 성과를 두 규칙으로 비교해 보세요.",
+    src: "FRED USEPUINDXD(일간 1985~, policyuncertainty.com)." },
+  { id: "ma200", cat: "trend", stars: 2, bravos: [12, "'가격 모멘텀(이동평균)이 최종 판정자'. 경고를 길게 늘어놔도 이평선이 살아 있으면 롱, 2026년 11월 '나스닥이 주요 이평선을 모두 하회 = 추세 붕괴'로 방어 전환했어요."],
+    title: "나스닥이 200일선 아래로 내려가면 추세가 꺾인 것",
+    desc: "주가가 최근 200거래일 평균보다 얼마나 위·아래에 있는지. 가장 널리 쓰는 추세 판단선.",
+    metric: [L(() => M("nq200", () => map2(S("ixic"), smaObs("ixic", 200), (p, a) => (p / a - 1) * 100)), "나스닥 − 200일선", "%", 1), L(() => M("sp200", () => map2(S("spx"), smaObs("spx", 200), (p, a) => (p / a - 1) * 100)), "S&P 500 − 200일선", "%", 1, { color: "var(--metric2)" })], refs: [0], target: "ixic",
+    rules: [["나스닥 200일선 아래", (m) => sig((i) => m[0][i] < 0)], ["나스닥 200일선 −10% 이하", (m) => sig((i) => m[0][i] <= -10)], ["나스닥 200일선 위로 복귀 (30일 안에 −5% 아래였다가)", (m) => M("nq2", () => { const mn = rollExt(m[0], 30, false); return sig((i) => m[0][i] > 0 && mn[i] <= -5); })], ["S&P 200일선 +15% 이상 (과열)", (m) => sig((i) => m[1][i] >= 15)]],
+    how: "200일선 아래로 내려가는 일은 1년에 몇 번씩 있고 대부분 다시 올라와요(거짓 신호). 큰 하락을 피하는 대신 반등 초입을 놓치는 게 이 방법의 비용이에요.",
+    src: "야후 파이낸스 ^IXIC(1971~)·^GSPC(1928~) 종가로 200거래일 평균 계산." },
+  { id: "bubble3", cat: "trend", stars: 1, bravos: [4, "NBER 연구의 버블 3조건(2년 +100%, 시장 대비 +100%p, 5년 +50%)을 들어 '나스닥은 1개, 반도체는 3개 모두 충족'(2026-02)이라고 했어요."],
+    title: "버블 3조건(2년 +100%, 시장 대비 +100%p, 5년 +50%)을 채우면 붕괴 위험",
+    desc: "Greenwood·Shleifer·You(2019) 연구의 산업 버블 기준. 세 조건을 모두 채운 업종은 이후 급락 확률이 높았다는 주장.",
+    metric: [L(() => M("nq2y", () => chgPct(S("ixic"), 730)), "나스닥 2년 수익률", "%", 0), L(() => M("sx2", () => chgPct(S("soxx"), 730)), "반도체(SOXX) 2년 수익률", "%", 0, { color: "var(--metric2)" })], refs: [100], target: "ixic",
+    rules: [["나스닥 3조건 모두 충족", (m) => M("b3n", () => { const s2 = chgPct(S("spx"), 730), x5 = chgPct(S("ixic"), 1826); return sig((i) => m[0][i] >= 100 && m[0][i] - s2[i] >= 100 && x5[i] >= 50); })],
+      ["반도체 3조건 모두 충족", (m) => M("b3s", () => { const s2 = chgPct(S("spx"), 730), x5 = chgPct(S("soxx"), 1826); return sig((i) => m[1][i] >= 100 && m[1][i] - s2[i] >= 100 && x5[i] >= 50); })]],
+    how: "원 연구에서도 3조건을 채운 뒤 바로 꺾이지 않고 더 오른 경우가 절반쯤이었어요. 기본은 나스닥(1999~2000년 사례)이고, 반도체 규칙을 고를 땐 수익률 볼 자산도 반도체(SOXX)로 바꿔 보세요.",
+    src: "야후 파이낸스 SOXX(2001~)·^IXIC(1971~)·^GSPC. 시장 대비는 S&P 500 2년 수익률과의 차이." },
+  { id: "fastrally", cat: "trend", stars: 1, bravos: [2, "'2개월 +16%는 100년간 1987·1929년뿐'(2026-06), '저점 대비 3년 +84%는 1927년 이후 7번, 평균 이후 −35%'(2025-09)로 과열 경고에 써요."],
+    title: "짧은 기간 급등(2개월 +15%, 3년 +80%) 뒤엔 조정이 크다",
+    desc: "S&P 500의 2개월·3년 수익률. 너무 빨리 오르면 그만큼 되돌림도 크다는 주장.",
+    metric: [L(() => M("sp2m", () => chgPct(S("spx"), 61)), "S&P 500 2개월 수익률", "%", 1), L(() => M("sp3y", () => chgPct(S("spx"), 1095)), "3년 수익률(오른쪽)", "%", 0, { right: true, color: "var(--metric2)" })], refs: [15], target: "spx",
+    rules: [["2개월 +15% 이상", (m) => sig((i) => m[0][i] >= 15)], ["3년 +80% 이상", (m) => sig((i) => m[1][i] >= 80)]],
+    how: "2개월 +15%는 대개 큰 폭락 직후 반등(1932·2009·2020)에서 나와서, 이후 성과는 오히려 좋은 경우가 많아요. 사례 목록에서 직전 상황을 같이 보세요.",
+    src: "야후 파이낸스 ^GSPC(1928~, 배당 제외)." },
+  { id: "profits", cat: "econ", stars: 2, bravos: [21, "'이익률·이익이 사상 최고 = 대량 해고도 침체도 없다, 주가는 이익을 따라간다'. 이익 감소가 침체에 앞서는데 지금은 사상 최고라는 논리로 가장 자주 강세 결론을 내요."],
+    title: "기업이익이 줄기 시작하면 침체가 온다",
+    desc: "미국 기업 전체 세후 이익(GDP 통계)의 1년 변화. 이익이 줄면 기업이 비용(고용)을 줄이기 시작해요.",
+    metric: [L(() => M("cpy", () => chgPct(S("cp"), 365)), "기업이익 1년 변화", "%", 1)], refs: [0], target: "spx", events: ["rec12"],
+    rules: [["1년 변화 0% 미만 (감소)", (m) => sig((i) => m[0][i] < 0)], ["1년 −10% 이하", (m) => sig((i) => m[0][i] <= -10)]],
+    how: "분기 자료이고 발표가 약 5개월 늦어, 알게 됐을 땐 이미 침체 중인 경우가 많아요. S&P 500 이익과는 범위가 달라요(비상장 포함).",
+    src: "FRED CP(분기 1947~). 두 번째 GDP 추정치와 함께 발표 → 150일 늦춰 반영." },
+  { id: "trucks", cat: "econ", stars: 1, bravos: [2, "'대형 트럭 판매 급락 + 주가 사상 최고가 겹친 건 2020·2008·2000년 세 번뿐', 트럭 판매가 고점을 6개월 선행한다고 봐요(2026-01)."],
+    title: "대형 트럭 판매가 급감하면 침체 선행",
+    desc: "대형 트럭(화물차) 판매 대수(연율). 기업 설비투자와 물동량을 빨리 보여 주는 지표.",
+    metric: [L(() => M("trc", () => chgPct(S("trucks"), 365)), "트럭 판매 1년 변화", "%", 0), L(() => S("trucks"), "판매 대수(천 대, 오른쪽)", "천 대", 0, { right: true, color: "var(--metric2)" })], refs: [-20], target: "spx", events: ["rec12"],
+    rules: [["1년 −20% 이하", (m) => sig((i) => m[0][i] <= -20)], ["1년 −20% 이하 & S&P 1년 고점 5% 이내", (m) => M("tr2", () => { const sp = S("spx"), mx = rollExt(sp, 365, true); return sig((i) => m[0][i] <= -20 && sp[i] >= mx[i] * 0.95); })]],
+    how: "트럭 판매는 배출가스 규제 변경 전후로 사재기·급감이 생겨 거짓 신호가 있어요(2007년 규제 전 선구매). Bravos도 이 지표로 만든 선행 모델이 2021년 이후 빗나갔다고 인정했어요.",
+    src: "FRED HTRUCKSSAAR(월간 1967~). 다음 달 초 발표 → 35일 늦춰 반영." },
+  { id: "realinc", cat: "econ", stars: 2, bravos: [6, "'실질 개인소득 증가율이 마이너스 — 1980년대 초부터 2020년까지 모든 침체에서 같았다'(2026-10). '실질소득은 약한데 주가는 강한' K자 근거로도 써요."],
+    title: "실질 개인소득(정부 지원금 제외)이 줄면 침체",
+    desc: "물가를 뺀 개인소득에서 정부 이전소득을 뺀 값. 경기침체 판정(NBER)에 쓰는 핵심 지표 중 하나.",
+    metric: [L(() => M("riy", () => chgPct(S("realinc"), 365)), "실질 개인소득 1년 변화", "%", 1)], refs: [0], target: "spx", events: ["rec12"],
+    rules: [["1년 변화 0% 미만", (m) => sig((i) => m[0][i] < 0)], ["1년 +1% 미만", (m) => sig((i) => m[0][i] < 1)]],
+    how: "1년 전 큰 일회성 소득(2021년 지원금 등)이 있으면 마이너스로 잡혀 거짓 신호가 나요. 2022년이 그런 예예요.",
+    src: "FRED W875RX1(월간 1959~). 다음 달 말 발표 → 60일 늦춰 반영." },
+  { id: "rgdp", cat: "econ", stars: 2, bravos: [15, "'거의 모든 침체는 성장률 약 2%에서 시작', '성장 2% 이상이면 강세장'. 2026년엔 'AI 투자를 빼면 나머지는 수축'이라고도 봐요."],
+    title: "실질 GDP 성장률이 2% 아래로 내려가면 침체 위험",
+    desc: "물가를 뺀 GDP의 1년 성장률. 성장이 느려지면 작은 충격에도 마이너스로 넘어가기 쉽다는 '실속 속도' 개념.",
+    metric: [L(() => M("gry", () => chgPct(S("gdpr"), 365)), "실질 GDP 1년 성장률", "%", 1)], refs: [2, 0], target: "spx", events: ["rec12"],
+    rules: [["1년 성장률 1% 미만", (m) => sig((i) => m[0][i] < 1)], ["1년 성장률 2% 미만", (m) => sig((i) => m[0][i] < 2)]],
+    how: "분기 자료이고 첫 발표가 분기 끝나고 한 달 뒤라, 이미 침체가 시작된 뒤 확인되는 경우가 많아요. 나중에 수정되기도 해요(여기 값은 수정 후 값이라 당시 알던 값과 다를 수 있어요).",
+    src: "FRED GDPC1(분기 1947~). 120일 늦춰 반영. 수정치라 실시간 값과 다를 수 있음." },
+  { id: "houst", cat: "econ", stars: 2, bravos: [5, "'주택 거래가 2007년 위기 수준', '모기지 금리를 1.5년 앞당겨 겹치면 집값 약세', '주택 판매 GFC 이후 최저 + 트럭 판매 급락은 침체기에만' 같은 근거로 써요."],
+    title: "주택 착공이 급감하면 침체가 뒤따른다",
+    desc: "새로 짓기 시작한 주택 수(연율). 금리에 가장 먼저 반응하는 경기 부문이라 침체를 앞서 보여 줘요.",
+    metric: [L(() => M("hsy", () => chgPct(S("houst"), 365)), "주택 착공 1년 변화", "%", 0), L(() => S("houst"), "착공(천 채, 오른쪽)", "천 채", 0, { right: true, color: "var(--metric2)" })], refs: [-20], target: "spx", events: ["rec24"],
+    rules: [["1년 −20% 이하", (m) => sig((i) => m[0][i] <= -20)], ["1년 −30% 이하", (m) => sig((i) => m[0][i] <= -30)]],
+    how: "착공은 1~2년 앞서 꺾이지만 '얼마나 앞서는지'가 매번 달라요(2006년 정점 → 2007년 말 침체). 2022~2023년엔 착공이 줄었는데 침체가 오지 않았어요.",
+    src: "FRED HOUST(월간 1959~). 다음 달 중순 발표 → 48일 늦춰 반영." },
 ];
 function dateSig(pred) {   // 그 달의 첫 S&P 거래일에 1
   const ob = OBS("spx"), o = new Uint8Array(GN); let done = "";
@@ -519,6 +669,9 @@ function renderSide(cat, cardId) {
   const side = document.getElementById("side"); side.replaceChildren();
   const a = el("a", { href: "#/", class: !cat && !cardId ? "on" : "" }, "전체 지표", el("span", { class: "n" }, String(CARDS.length)));
   side.append(a);
+  const bl = CARDS.filter((c) => c.bravos);
+  side.append(el("a", { href: "#/bravos", class: cat === "bravos" ? "on" : "", title: "Bravos Research 최근 100편에서 근거로 쓴 지표" }, "Bravos가 쓰는 지표", el("span", { class: "n" }, String(bl.length))));
+  side.append(el("div", { style: "height:1px;background:var(--grid);margin:6px 10px" }));
   for (const [k, name] of CATS) {
     const list = CARDS.filter((c) => c.cat === k);
     side.append(el("a", { href: "#/cat/" + k, class: cat === k ? "on" : "" }, name, el("span", { class: "n" }, String(list.length))));
@@ -554,28 +707,29 @@ function sparkline(c) {
 function renderHome(cat) {
   document.getElementById("homeView").hidden = false; document.getElementById("detailView").hidden = true;
   renderSide(cat, null);
-  const list = cat ? CARDS.filter((c) => c.cat === cat) : CARDS;
-  document.getElementById("homeTitle").textContent = cat ? CATS.find((x) => x[0] === cat)[1] : "전체 지표";
-  document.getElementById("homeCount").textContent = list.length + "개 · ★★★ 오래 잘 맞음 / ★★ 참고할 만함";
+  const isB = cat === "bravos";
+  const list = isB ? CARDS.filter((c) => c.bravos).sort((a, b) => b.bravos[0] - a.bravos[0]) : cat ? CARDS.filter((c) => c.cat === cat) : CARDS;
+  document.getElementById("homeTitle").textContent = isB ? "Bravos가 쓰는 지표" : cat ? CATS.find((x) => x[0] === cat)[1] : "전체 지표";
+  document.getElementById("homeCount").textContent = list.length + "개 · ★★★ 오래 잘 맞음 / ★★ 참고할 만함 / ★ 한 채널의 주장(검증용)" + (isB ? " · 'N편' = Bravos 최근 100편(2025-08~2026-12) 중 그 근거를 쓴 영상 수, 많이 쓴 순" : "");
   const nt = document.getElementById("nowTiles"); nt.replaceChildren();
   const ons = list.filter((c) => nowState(c).on);
   document.getElementById("nowBox").hidden = !ons.length;
   for (const c of ons) {
     const st = nowState(c), l = c.metric[0];
-    nt.append(el("a", { class: "nt", href: "#/c/" + c.id }, el("div", { class: "l" }, CATS.find((x) => x[0] === c.cat)[1]),
+    nt.append(el("a", { class: "nt", href: "#/c/" + c.id }, el("div", { class: "l" }, CATS.find((x) => x[0] === c.cat)[1] + (c.bravos ? " · Bravos" : "")),
       el("div", { class: "v" }, c.rules[0][0]), el("div", { class: "p" }, l.name + " " + fmtV(st.v, l) + " · " + isoOf(st.asof) + " 반영")));
   }
   const g = document.getElementById("grid"); g.replaceChildren();
-  for (const [k, name] of CATS) {
-    const cs = list.filter((c) => c.cat === k); if (!cs.length) continue;
-    g.append(el("div", { class: "sechead" }, el("a", { href: "#/cat/" + k, style: "color:inherit;text-decoration:none" }, name), el("span", { class: "sub" }, cs.length + "개")));
+  for (const [k, name] of isB ? [["bravos", "많이 쓴 순"]] : CATS) {
+    const cs = isB ? list : list.filter((c) => c.cat === k); if (!cs.length) continue;
+    if (!isB) g.append(el("div", { class: "sechead" }, el("a", { href: "#/cat/" + k, style: "color:inherit;text-decoration:none" }, name), el("span", { class: "sub" }, cs.length + "개")));
     const grid = el("div", { class: "grid" });
     for (const c of cs) {
       const st = nowState(c), l = c.metric[0];
       const pv = el("div", { class: "pv" }); pv.append(sparkline(c));
       const badge = el("span", { class: "badge" + (st.on ? " on" : "") }, st.on ? "신호 켜짐" : "신호 꺼짐");
       grid.append(el("a", { class: "ccard", href: "#/c/" + c.id }, pv,
-        el("div", { class: "bd" }, el("span", { class: "stars", title: "신뢰도" }, starStr(c.stars)), el("div", { class: "tt" }, c.title), el("div", { class: "ds" }, c.desc),
+        el("div", { class: "bd" }, el("span", { class: "row", style: "gap:6px" }, el("span", { class: "stars", title: "신뢰도" }, starStr(c.stars)), c.bravos ? el("span", { class: "badge bv", title: "Bravos Research 최근 100편 중 이 근거를 쓴 영상 수" }, "Bravos " + c.bravos[0] + "편") : ""), el("div", { class: "tt" }, c.title), el("div", { class: "ds" }, c.desc),
           el("div", { class: "ft" }, el("span", {}, l.name + " ", el("b", {}, fmtV(st.v, l))), badge))));
     }
     g.append(grid);
@@ -596,7 +750,7 @@ function renderDetail(id) {
   document.getElementById("homeView").hidden = true; document.getElementById("detailView").hidden = false;
   renderSide(null, c.id);
   const catName = CATS.find((x) => x[0] === c.cat)[1];
-  const cr = document.getElementById("dCrumb"); cr.replaceChildren(el("a", { href: "#/cat/" + c.cat }, catName), " · ", el("span", { class: "stars" }, starStr(c.stars)));
+  const cr = document.getElementById("dCrumb"); cr.replaceChildren(el("a", { href: "#/cat/" + c.cat }, catName), " · ", el("span", { class: "stars" }, starStr(c.stars)), ...(c.bravos ? [" · ", el("a", { href: "#/bravos" }, "Bravos " + c.bravos[0] + "편")] : []));
   document.getElementById("dTitle").textContent = c.title;
   const rs = document.getElementById("ruleSel"); rs.replaceChildren(...c.rules.map((r, i) => el("option", { value: i }, r[0]))); rs.value = curRule(c);
   const ts = document.getElementById("targetSel"); ts.replaceChildren(...TARGETS.map((t) => el("option", { value: t[0] }, t[1]))); ts.value = curTarget(c);
@@ -786,6 +940,7 @@ function renderExtra() {
 function renderInfo() {
   const c = cur, box = document.getElementById("info");
   box.replaceChildren(el("h3", {}, "무슨 지표인가요"), el("p", {}, c.desc), el("h3", {}, "보는 법과 주의할 점"), el("p", {}, c.how),
+    ...(c.bravos ? [el("h3", {}, "Bravos Research는 이렇게 써요 (최근 100편 중 " + c.bravos[0] + "편)"), el("p", {}, c.bravos[1] + " — 영상에서 말한 주장을 요약한 것이고, 위 표가 실제 과거 결과예요.")] : []),
     el("h3", {}, "데이터 출처"), el("p", {}, c.src + " 수익률은 야후 파이낸스 종가(ETF는 분배금 반영)."),
     el("h3", {}, "계산 방법"), el("p", {}, "신호가 꺼졌다가 「구간 구분」 일수 안에 다시 켜지면 같은 사례로 묶어요. 사례마다 신호가 켜진 첫날(주말이면 다음 거래일) 종가에 샀다고 보고 그 뒤 수익률을 계산해요. 월간·분기 지표는 발표되어 실제로 알 수 있게 된 날로 늦춰서 반영해, 미래 데이터가 섞이지 않게 했어요."));
 }
