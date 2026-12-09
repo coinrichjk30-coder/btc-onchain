@@ -452,9 +452,10 @@ function renderHome(cat) {
 
 // ---------- 상세
 let cur = null;
+let ZOOM = null;   // 드래그 확대 구간 {a, b} (기준일 기준 일수). 카드·설정을 바꾸면 풀림 (2026-12-09)
 function renderDetail(id) {
   const c = CARDS.find((x) => x.id === id); if (!c) { location.hash = "#/"; return; }
-  cur = c;
+  cur = c; ZOOM = null;
   document.getElementById("homeView").hidden = true; document.getElementById("detailView").hidden = false;
   renderSide(null, c.id);
   const cr = document.getElementById("dCrumb"); cr.replaceChildren(el("a", { href: "#/cat/" + c.cat }, CATS.find((x) => x[0] === c.cat)[1]), ...(c.bravos ? [" · ", el("a", { href: "#/bravos" }, "Bravos " + c.bravos[0] + "편")] : [" · 업계 단골 비교"]));
@@ -497,22 +498,24 @@ function drawChart(c, ps, vis, med, H, pre, many) {
   svg.setAttribute("viewBox", `0 0 ${W} ${Hh}`); svg.setAttribute("height", Hh);
   const lg = !!cst(c).log, f = (v) => lg ? Math.log(v) : v - 1;
   let mn = Infinity, mx = -Infinity;
-  ps.forEach((p, k) => { if (!vis[k] || p.nodata) return; for (const v of p.ys) if (v > 0) { mn = Math.min(mn, f(v)); mx = Math.max(mx, f(v)); } });
+  if (ZOOM && (ZOOM.a < -pre || ZOOM.b > H || ZOOM.b - ZOOM.a < 5)) ZOOM = null;
+  const a0 = ZOOM ? ZOOM.a : -pre, b0 = ZOOM ? ZOOM.b : H, span = b0 - a0;   // 보이는 구간 (일)
+  ps.forEach((p, k) => { if (!vis[k] || p.nodata) return; for (let j = Math.max(0, a0 + pre); j <= Math.min(p.ys.length - 1, b0 + pre); j++) { const v = p.ys[j]; if (v > 0) { mn = Math.min(mn, f(v)); mx = Math.max(mx, f(v)); } } });
   if (!isFinite(mn)) { mn = lg ? -0.1 : -0.1; mx = 0.1; }
   const padY = (mx - mn) * 0.05 || 0.05; mn -= padY; mx += padY;
-  const x = (d) => L + (d + pre) / (H + pre) * (W - L - R), y = (v) => T + (1 - (f(v) - mn) / (mx - mn)) * (Hh - T - B);
+  const x = (d) => L + (d - a0) / span * (W - L - R), y = (v) => T + (1 - (f(v) - mn) / (mx - mn)) * (Hh - T - B);
   // 눈금
   const g = sv("g");
   const ticks = []; { const span = mx - mn, raw = lg ? span / 6 : span / 6; const cands = [0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10];
     if (!lg) { const st = cands.find((s) => s >= raw) || 10; for (let t = Math.ceil(mn / st) * st; t <= mx; t += st) ticks.push(1 + t); }
     else { const lv = [-0.9, -0.8, -0.7, -0.6, -0.5, -0.4, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.5, 1, 1.5, 2, 3, 4, 5, 7, 10, 15, 20]; for (const t of lv) { const v = Math.log(1 + t); if (v >= mn && v <= mx) ticks.push(1 + t); } } }
   for (const v of ticks) { const yy = y(v); g.append(sv("line", { x1: L, x2: W - R, y1: yy, y2: yy, stroke: Math.abs(v - 1) < 1e-9 ? "var(--axis)" : "var(--grid)", "stroke-dasharray": Math.abs(v - 1) < 1e-9 ? "" : "" })); const t = sv("text", { x: L - 6, y: yy + 4, "text-anchor": "end" }); t.textContent = pct(v - 1, 0); g.append(t); }
-  const stepD = H + pre <= 400 ? 30.44 : H + pre <= 1200 ? 91.3 : H + pre <= 2600 ? 365.25 : 730.5;
-  for (let d = Math.ceil(-pre / stepD) * stepD; d <= H; d += stepD) { const xx = x(d); g.append(sv("line", { x1: xx, x2: xx, y1: T, y2: Hh - B, stroke: "var(--grid)" })); const t = sv("text", { x: xx, y: Hh - B + 16, "text-anchor": "middle" }); const dd = Math.round(d); t.textContent = dd === 0 ? "0일" : (stepD < 100 ? Math.round(d / 30.44) + "개월" : stepD < 300 ? (Math.round(d / 30.44)) + "개월" : Math.round(d / 365.25) + "년"); g.append(t); }
-  g.append(sv("line", { x1: x(0), x2: x(0), y1: T, y2: Hh - B, stroke: "var(--ink-2)", "stroke-width": 1.2 }));
+  const stepD = span <= 60 ? 7 : span <= 400 ? 30.44 : span <= 1200 ? 91.3 : span <= 2600 ? 365.25 : 730.5;
+  for (let d = Math.ceil(a0 / stepD) * stepD; d <= b0; d += stepD) { const xx = x(d); g.append(sv("line", { x1: xx, x2: xx, y1: T, y2: Hh - B, stroke: "var(--grid)" })); const t = sv("text", { x: xx, y: Hh - B + 16, "text-anchor": "middle" }); const dd = Math.round(d); t.textContent = dd === 0 ? "0일" : stepD < 10 ? dd + "일" : (stepD < 100 ? Math.round(d / 30.44) + "개월" : stepD < 300 ? (Math.round(d / 30.44)) + "개월" : Math.round(d / 365.25) + "년"); g.append(t); }
+  if (a0 <= 0 && b0 >= 0) g.append(sv("line", { x1: x(0), x2: x(0), y1: T, y2: Hh - B, stroke: "var(--ink-2)", "stroke-width": 1.2 }));
   svg.append(g);
-  const step = Math.max(1, Math.floor((H + pre) / (W - L - R)));
-  const line = (arr, col, w, dash, op) => { let d = "", pen = false; for (let k = 0; k < arr.length; k += step) { const v = arr[k]; if (v > 0) { d += (pen ? "L" : "M") + x(k - pre).toFixed(1) + "," + y(v).toFixed(1); pen = true; } else pen = false; } if (d) svg.append(sv("path", { d, fill: "none", stroke: col, "stroke-width": w, "stroke-dasharray": dash || "", opacity: op || 1, "stroke-linejoin": "round" })); };
+  const step = Math.max(1, Math.floor(span / (W - L - R)));
+  const line = (arr, col, w, dash, op) => { let d = "", pen = false; for (let k = Math.max(0, a0 + pre); k < arr.length && k <= b0 + pre; k += step) { const v = arr[k]; if (v > 0) { d += (pen ? "L" : "M") + x(k - pre).toFixed(1) + "," + y(v).toFixed(1); pen = true; } else pen = false; } if (d) svg.append(sv("path", { d, fill: "none", stroke: col, "stroke-width": w, "stroke-dasharray": dash || "", opacity: op || 1, "stroke-linejoin": "round" })); };
   ps.forEach((p, k) => { if (!vis[k] || p.nodata || p.live) return; line(p.ys, many ? "var(--faint)" : PAL[k % PAL.length], many ? 1 : 1.6, "", many ? 1 : 0.9); });
   if (ps.filter((p, k) => vis[k] && !p.live && !p.nodata).length >= 3) line(med, "var(--med)", 2.4, "6 4");
   ps.forEach((p, k) => { if (vis[k] && p.live && !p.nodata) line(p.ys, "var(--cur)", 3); });
@@ -520,7 +523,8 @@ function drawChart(c, ps, vis, med, H, pre, many) {
   const hover = sv("line", { y1: T, y2: Hh - B, stroke: "var(--ink-2)", "stroke-dasharray": "2 3", visibility: "hidden" }); svg.append(hover);
   svg.onmousemove = (evn) => {
     const rect = svg.getBoundingClientRect(), px = (evn.clientX - rect.left) * W / rect.width;
-    const d = Math.round((px - L) / (W - L - R) * (H + pre) - pre); if (d < -pre || d > H) { tip.style.display = "none"; hover.setAttribute("visibility", "hidden"); return; }
+    if (drag) { const x1 = Math.max(L, Math.min(W - R, px)); band.setAttribute("x", Math.min(drag, x1)); band.setAttribute("width", Math.abs(x1 - drag)); band.setAttribute("visibility", "visible"); }
+    const d = Math.round(a0 + (px - L) / (W - L - R) * span); if (d < a0 || d > b0) { tip.style.display = "none"; hover.setAttribute("visibility", "hidden"); return; }
     hover.setAttribute("x1", x(d)); hover.setAttribute("x2", x(d)); hover.setAttribute("visibility", "visible");
     const rows = []; ps.forEach((p, k) => { if (!vis[k] || p.nodata) return; const v = at(p, pre, d); if (v != null) rows.push([p.e.label, v, p.live ? "var(--cur)" : many ? "var(--muted)" : PAL[k % PAL.length], p.live]); });
     rows.sort((a, b) => (b[3] - a[3]) || (b[1] - a[1]));
@@ -534,8 +538,20 @@ function drawChart(c, ps, vis, med, H, pre, many) {
     tip.style.left = (lx + 14 + tw > wrap.clientWidth ? lx - tw - 14 : lx + 14) + "px"; tip.style.top = "10px";
   };
   svg.onmouseleave = () => { tip.style.display = "none"; hover.setAttribute("visibility", "hidden"); };
+  // 드래그 = 그 구간 확대, 더블클릭 = 전체로 (2026-12-09)
+  const band = sv("rect", { y: T, height: Hh - T - B, fill: "var(--accent)", opacity: 0.15, visibility: "hidden" }); svg.append(band);
+  const pxOf = (evn) => { const rect = svg.getBoundingClientRect(); return (evn.clientX - rect.left) * W / rect.width; };
+  let drag = null;
+  svg.onmousedown = (evn) => { if (evn.button !== 0) return; const px = pxOf(evn); if (px < L || px > W - R) return; drag = px; evn.preventDefault(); };
+  window.onmouseup = (evn) => {
+    if (drag == null) return; const p0 = drag; drag = null; band.setAttribute("visibility", "hidden");
+    const p1 = Math.max(L, Math.min(W - R, pxOf(evn))); if (Math.abs(p1 - p0) < 8) return;
+    const dOf = (px) => Math.round(a0 + (px - L) / (W - L - R) * span), a = dOf(Math.min(p0, p1)), b = dOf(Math.max(p0, p1));
+    if (b - a < 5) return; ZOOM = { a, b }; renderAll();
+  };
+  svg.ondblclick = () => { if (ZOOM) { ZOOM = null; renderAll(); } };
   const keys = [...new Set(ps.filter((p) => !p.nodata).map((p) => p.key))].map(aName).join(" · ");
-  document.getElementById("chartNote").textContent = "0일 = 기준일(그날 종가 = 0%). 세로선 왼쪽은 사건 전 경로. 자산: " + keys + ". 검은 점선 = 끝난 사례들의 중앙값, 주황 = 진행 중인 사례." + (ps.some((p) => p.nodata) ? " 자료가 시작되기 전 사례는 빠져요." : "");
+  document.getElementById("chartNote").textContent = "0일 = 기준일(그날 종가 = 0%). 세로선 왼쪽은 사건 전 경로. 자산: " + keys + ". 검은 점선 = 끝난 사례들의 중앙값, 주황 = 진행 중인 사례." + (ps.some((p) => p.nodata) ? " 자료가 시작되기 전 사례는 빠져요." : "") + (ZOOM ? " 지금 " + (a0 < 0 ? "−" : "+") + Math.abs(a0) + "일 ~ +" + b0 + "일 확대 중 — 더블클릭하면 전체로." : " 차트를 좌우로 드래그하면 그 구간이 확대돼요.");
 }
 function renderTable(c, ps, vis, H, pre) {
   const asset = curAsset(c);
@@ -594,9 +610,9 @@ function renderInfo(c) {
 
 // ---------- 이벤트
 document.getElementById("backBtn").onclick = () => { history.length > 1 ? history.back() : (location.hash = "#/"); };
-document.getElementById("assetSel").onchange = (e) => { cst(cur).asset = e.target.value; save(); renderAll(); };
-document.getElementById("preSel").onchange = (e) => { cst(cur).pre = +e.target.value; save(); renderAll(); };
-document.getElementById("hSel").onchange = (e) => { cst(cur).H = +e.target.value; save(); renderAll(); };
+document.getElementById("assetSel").onchange = (e) => { ZOOM = null; cst(cur).asset = e.target.value; save(); renderAll(); };
+document.getElementById("preSel").onchange = (e) => { ZOOM = null; cst(cur).pre = +e.target.value; save(); renderAll(); };
+document.getElementById("hSel").onchange = (e) => { ZOOM = null; cst(cur).H = +e.target.value; save(); renderAll(); };
 document.getElementById("logChk").onchange = (e) => { cst(cur).log = e.target.checked; save(); renderAll(); };
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (cur && !document.getElementById("detailView").hidden) renderAll(); }, 150); });
 function route() {
