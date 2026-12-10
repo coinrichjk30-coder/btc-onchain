@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
 """미국 현물 비트코인 ETF 종목별 일별 순유입 수집기 (2026-12-10)
 
-- 자료: research.smashfi.me/etf (btcetffundflow.com) — 운용사 공시(보유 BTC·순자산)를 모아 둔 무료 페이지.
-  페이지 HTML 안에 2024-01-11부터의 종목별 '보유 BTC'와 '순자산(USD)' 전체 이력이 들어 있다.
-  (Farside는 자동 접속 403, SoSoValue는 키 필요 → 안 씀)
-- 순유입(BTC) = 오늘 보유 BTC − 전 거래일 보유 BTC
-- 순유입(US$m) = 순유입(BTC) × 그날 기준가. 기준가 = 각 종목 '순자산 ÷ 보유 BTC'의 중앙값
-  (= 운용사가 NAV 계산에 쓴 비트코인 가격. 설정·환매가 이 가격으로 이뤄짐)
+- 주 출처: Farside Investors (farside.co.uk/bitcoin-etf-flow-all-data/) — 종목별 일별 순유입(US$m) 전체 기간 표.
+  2026-12-10 사용자가 Farside에 문의해 개인 대시보드 사용 허락을 받음. 하루 2번(09:05·22:07) 페이지 1장만 받음.
+  일반 프로그램 UA는 Cloudflare 확인 화면이 뜨므로 브라우저 UA로 요청(허락받은 범위의 정상 접속).
+  BTC 단위 = US$m ÷ 그날 기준가(아래 smashfi에서 구한 NAV용 가격, 없으면 Coin Metrics 종가).
+- 보조 출처(Farside가 막히거나 아직 없는 날): research.smashfi.me/etf (btcetffundflow.com) — 운용사 공시
+  보유 BTC·순자산 전체 이력. 순유입(BTC) = 보유 BTC 전 거래일 대비 변화, US$m = BTC × 기준가
+  (기준가 = 각 종목 '순자산 ÷ 보유 BTC'의 중앙값 = NAV용 비트코인 가격). 'ETF 전체 보유 BTC'도 여기서.
 - 받은 값은 data/btc.db(obs 표)에 쌓아 둔다 → 출처가 하루 막혀도 마지막 값으로 페이지를 만든다.
 - 결과: data/etf.js → etf.html 이 읽는다. 표준 라이브러리만 사용.
 
@@ -31,6 +32,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "data", "btc.db")
 OUT = os.path.join(HERE, "data", "etf.js")
 SRC_URL = "https://research.smashfi.me/etf"
+FARSIDE_URL = "https://farside.co.uk/bitcoin-etf-flow-all-data/"
+FARSIDE_PAGE = "https://farside.co.uk/btc/"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 START = "2024-01-11"
 
@@ -100,6 +103,58 @@ def fetch():
         raise RuntimeError("페이지에서 initialData를 못 찾음(사이트 구조 바뀜?)")
     d = json.JSONDecoder().raw_decode(s, i)[0]["initialData"]
     return d["series"]
+
+
+def fetch_farside():
+    """Farside 전체 기간 표 → {날짜: {종목키: US$m 또는 None}}"""
+    req = urllib.request.Request(FARSIDE_URL, headers={"User-Agent": UA, "Accept": "text/html"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        html = r.read().decode("utf-8", "replace")
+    i = html.find('<table class="etf"')
+    if i < 0:
+        raise RuntimeError("표를 못 찾음(Cloudflare 확인 화면이거나 사이트 구조 바뀜)")
+    tbl = html[i:html.find("</table>", i)]
+    text = lambda c: re.sub(r"<[^>]+>", "", c).replace("&nbsp;", " ").strip()
+    head = [text(c).lower() for c in re.findall(r"<th[^>]*>(.*?)</th>", tbl, re.S)]
+    if "ibit" not in head:
+        raise RuntimeError(f"표 머리글이 예상과 다름: {head}")
+    out = {}
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", tbl, re.S):
+        cells = [text(c) for c in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
+        if not cells:
+            continue
+        try:
+            dt = datetime.strptime(cells[0], "%d %b %Y").strftime("%Y-%m-%d")
+        except ValueError:
+            continue  # Total·Average 등
+        row = {}
+        for name, c in zip(head[1:], cells[1:]):
+            if name == "total" or name not in KEYS:
+                continue
+            c = c.replace(",", "")
+            if c in ("", "-"):
+                row[name] = None
+                continue
+            neg = c.startswith("(")
+            try:
+                v = float(c.strip("()"))
+            except ValueError:
+                row[name] = None
+                continue
+            row[name] = -v if neg else v
+        if any(v is not None for v in row.values()):  # 휴장일(전부 '-')은 뺌
+            out[dt] = row
+    if len(out) < 100:
+        raise RuntimeError(f"행이 너무 적음({len(out)}) — 구조 바뀜?")
+    return out
+
+
+def store_farside(con, rows):
+    con.execute("DELETE FROM obs WHERE substr(metric, 1, 5) = 'etff_'")  # Farside가 과거 값을 고치기도 하니 통째로 바꿈
+    vals = [(f"etff_{k}", dt, v) for dt, row in rows.items() for k, v in row.items() if v is not None]
+    con.executemany("INSERT OR REPLACE INTO obs(metric,date,value) VALUES(?,?,?)", vals)
+    con.commit()
+    return len(rows), max(rows)
 
 
 def num(x):
@@ -202,6 +257,31 @@ def export(con):
         flow_usd[k] = [round(f * px[i] / 1e6, 1) if (f is not None and px[i]) else None for i, f in enumerate(flow_btc[k])]
         flow_btc[k] = [round(f, 2) if f is not None else None for f in flow_btc[k]]
 
+    # ---- Farside 값이 있으면 그 날들은 Farside로 바꿈 (smashfi는 Farside 마지막 날 뒤만 이어 붙임)
+    FS = {k: load(con, f"etff_{k}") for k in KEYS}
+    fdates = sorted(set().union(*[set(v) for v in FS.values()]))
+    smash_rows = []
+    if fdates:
+        cm = load(con, "price")  # Coin Metrics 종가(collect.py) — 기준가가 없을 때만
+        pxmap = {d: p for d, p in zip(dates, px) if p}
+        sidx = {d: i for i, d in enumerate(dates)}
+        tail = [d for d in dates if d > fdates[-1]]
+        nd, npx, nb, nu = [], [], {k: [] for k in KEYS}, {k: [] for k in KEYS}
+        for d in fdates:
+            p = pxmap.get(d) or cm.get(d)
+            nd.append(d); npx.append(round(p, 2) if p else None)
+            for k in KEYS:
+                v = FS[k].get(d)
+                nu[k].append(v)
+                nb[k].append(round(v * 1e6 / p, 2) if (v is not None and p) else None)
+        for d in tail:
+            i = sidx[d]
+            nd.append(d); npx.append(px[i]); smash_rows.append(d)
+            for k in KEYS:
+                nb[k].append(flow_btc[k][i]); nu[k].append(flow_usd[k][i])
+        pending = {k: v for k, v in pending.items() if v in smash_rows}
+        dates, px, flow_btc, flow_usd = nd, npx, nb, nu
+
     gaps = {}
     for j in range(1, len(dates)):
         m = missing_days(dates[j - 1], dates[j])
@@ -210,7 +290,9 @@ def export(con):
 
     out = {
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-        "source": SRC_URL,
+        "source": FARSIDE_PAGE if fdates else SRC_URL,
+        "source2": SRC_URL,
+        "smash": smash_rows,  # Farside에 아직 없어 smashfi 값으로 채운 날짜
         "funds": [{"k": k, "t": t, "issuer": iss} for k, t, iss in FUNDS],
         "dates": dates,
         "px": px,
@@ -224,6 +306,8 @@ def export(con):
         f.write("// 자동 생성 — collect_etf.py (미국 현물 BTC ETF 종목별 일별 순유입)\n")
         f.write("window.ETF = " + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n")
     tot = [sum(flow_usd[k][j] or 0 for k in KEYS) for j in range(len(dates))]
+    if smash_rows:
+        print("Farside에 아직 없어 smashfi로 채운 날:", ", ".join(smash_rows))
     print(f"내보내기 완료: {OUT} ({dates[0]} ~ {dates[-1]}, {len(dates)}거래일, {os.path.getsize(OUT)//1024}KB)")
     if gaps:
         print("자료 빠진 거래일(다음 날에 합산):", ", ".join(f"{k}←{'/'.join(v)}" for k, v in gaps.items()))
@@ -233,6 +317,11 @@ def export(con):
 def main():
     con = db()
     if "--export" not in sys.argv:
+        try:
+            n, last = store_farside(con, fetch_farside())
+            print(f"[OK]   ETF 종목별(Farside): {n}거래일, 마지막 {last}")
+        except Exception as e:
+            print(f"[실패] ETF 종목별(Farside): {type(e).__name__}: {e} → DB에 있던 Farside 값 + smashfi로 채움")
         try:
             n = store(con, fetch())
             print(f"[OK]   ETF 종목별(smashfi): {n}개 값")
