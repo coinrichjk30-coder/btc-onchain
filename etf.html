@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BTC 현물 ETF 유입</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
+  --in: #1baf7a; --out: #d03b3b; --in-bg: rgba(27,175,122,0.13); --out-bg: rgba(208,59,59,0.12);
+  --line: #2a78d6; --wash: rgba(11,11,11,0.04); --accent: #2a78d6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+    --in: #2cc28b; --out: #ef6b6b; --in-bg: rgba(44,194,139,0.16); --out-bg: rgba(239,107,107,0.15);
+    --line: #3987e5; --wash: rgba(255,255,255,0.05); --accent: #3987e5;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+  --in: #2cc28b; --out: #ef6b6b; --in-bg: rgba(44,194,139,0.16); --out-bg: rgba(239,107,107,0.15);
+  --line: #3987e5; --wash: rgba(255,255,255,0.05); --accent: #3987e5;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; }
+.wrap { max-width: 1400px; margin: 0 auto; padding: 20px 16px 60px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 16px; }
+h1 { font-size: 20px; margin: 0; }
+h1 a { color: inherit; text-decoration: none; }
+h2 { font-size: 15px; margin: 0 0 8px; }
+.sub { color: var(--ink-2); font-size: 13px; }
+.note { color: var(--muted); font-size: 12px; }
+nav a { color: var(--ink-2); text-decoration: none; margin-right: 12px; font-size: 14px; }
+nav a.on { color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--accent); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.tile .l { color: var(--ink-2); font-size: 12px; }
+.tile .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; margin: 2px 0; }
+.tile .p { color: var(--muted); font-size: 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bar { margin-bottom: 12px; gap: 14px; }
+.grp { display: inline-flex; gap: 4px; align-items: center; }
+.grp > span { color: var(--ink-2); font-size: 13px; margin-right: 4px; }
+button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 999px; padding: 4px 11px; cursor: pointer; font-size: 13px; }
+button:hover { background: var(--wash); }
+button.on { border-color: var(--accent); background: var(--wash); font-weight: 600; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pos { color: var(--in); } .neg { color: var(--out); }
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 900px) { .charts { grid-template-columns: 1fr; } }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: 240px; }
+.chart svg text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+  padding: 4px 8px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; display: none; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+.tablewrap { overflow: auto; max-height: 75vh; border: 1px solid var(--border); border-radius: 8px; }
+table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--grid); }
+thead th { position: sticky; top: 0; background: var(--surface); z-index: 2; font-weight: 600; }
+thead th .iss { display: block; font-weight: 400; color: var(--muted); font-size: 10.5px; }
+th:first-child, td:first-child { position: sticky; left: 0; background: var(--surface); text-align: left; z-index: 1; }
+thead th:first-child { z-index: 3; }
+td.tot, th.tot { font-weight: 600; border-left: 1px solid var(--axis); }
+td.in { background: var(--in-bg); color: var(--in); }
+td.out { background: var(--out-bg); color: var(--out); }
+td.zero { color: var(--muted); }
+td.na { color: var(--muted); opacity: .5; }
+tr.sum td { font-weight: 600; background: var(--wash); }
+tr.sum td:first-child { background: var(--surface); }
+tr.mon td { border-top: 2px solid var(--axis); }
+.gap { color: var(--muted); cursor: help; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><a href="dashboard.html">BTC 온체인 노트</a></h1>
+    <nav><a href="dashboard.html">조건 분석</a><a href="roi.html">ROI 분석</a><a href="etf.html" class="on">ETF 유입</a></nav>
+    <span class="sub" id="meta"></span>
+  </header>
+
+  <div class="row bar">
+    <div class="grp" role="group" aria-label="단위"><span>단위</span>
+      <button data-unit="usd" class="on">백만 달러</button><button data-unit="btc">BTC</button></div>
+    <div class="grp" role="group" aria-label="기간"><span>기간</span>
+      <button data-range="63">3개월</button><button data-range="126">6개월</button><button data-range="252" class="on">1년</button><button data-range="0">전체</button></div>
+  </div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="charts">
+    <div class="card"><h2>하루 순유입 (전체 합계)</h2><div class="chart" id="cBar"><svg></svg><div class="tip"></div></div></div>
+    <div class="card"><h2>누적 순유입 (상장일 2024-01-11부터)</h2><div class="chart" id="cCum"><svg></svg><div class="tip"></div></div></div>
+  </div>
+
+  <div class="card">
+    <h2>종목별 일별 순유입 <span class="note" id="tnote"></span></h2>
+    <div class="tablewrap"><table id="tbl"></table></div>
+    <p class="note">
+      순유입(BTC) = 운용사가 공시한 보유 BTC의 전 거래일 대비 변화. 백만 달러 = 그 BTC × 그날 기준가(각 ETF의 순자산 ÷ 보유 BTC 중앙값).
+      Farside는 발행 주식 수 × NAV로 계산해 숫자가 조금 다를 수 있고, 일부 운용사는 보유량을 하루 늦게 공시해 그 종목만 하루 밀릴 수 있습니다.
+      <span class="gap">†</span> = 앞 거래일 자료가 비어 그날 몫이 합쳐진 날. 상장 첫날은 보유량 전체(시드 포함)를 유입으로 봄(GBTC 첫날은 비움). 2024-07-30/31 GBTC → 미니(BTC) 분할로 옮겨진 26,936 BTC는 유출·유입에서 뺌.
+      맨 끝 거래일은 운용사 공시가 다 반영되기 전이면 빠집니다. 자료: <a id="src" style="color:var(--ink-2)"></a>
+    </p>
+  </div>
+</div>
+
+<script src="data/etf.js"></script>
+<script>
+(function () {
+  const E = window.ETF;
+  if (!E) { document.getElementById('meta').textContent = 'data/etf.js 가 없습니다 — collect_etf.py 를 실행하세요.'; return; }
+  const N = E.dates.length, F = E.funds;
+  let unit = 'usd', range = 252;
+
+  // 날짜별 합계
+  const total = { usd: [], btc: [] };
+  for (const u of ['usd', 'btc']) for (let i = 0; i < N; i++) {
+    let s = 0, any = false;
+    for (const f of F) { const v = E[u][f.k][i]; if (v != null) { s += v; any = true; } }
+    total[u].push(any ? s : null);
+  }
+  const cum = { usd: [], btc: [] };
+  for (const u of ['usd', 'btc']) { let c = 0; for (let i = 0; i < N; i++) { c += total[u][i] || 0; cum[u].push(c); } }
+
+  const fmt = (v, u) => v == null ? '—' : (u === 'usd' ? v.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+                                                        : Math.round(v).toLocaleString('en-US'));
+  const sign = (v, u) => v == null ? '—' : (v > 0 ? '+' : '') + fmt(v, u);
+  const cls = v => v == null ? '' : v > 0 ? 'pos' : v < 0 ? 'neg' : '';
+  const uname = u => u === 'usd' ? '백만 달러' : 'BTC';
+  const big = (v, u) => u === 'usd' ? (Math.abs(v) >= 1000 ? (v / 1000).toLocaleString('en-US', { maximumFractionDigits: 2 }) + 'B$' : fmt(v, u) + 'M$') : fmt(v, u) + ' BTC';
+  const bigS = (v, u) => (v > 0 ? '+' : '') + big(v, u);
+
+  document.getElementById('meta').textContent = `${E.dates[0]} ~ ${E.dates[N - 1]} · 갱신 ${E.updated}`;
+  const src = document.getElementById('src'); src.href = E.source; src.textContent = E.source.replace('https://', '');
+
+  // 최근 n일(달력 기준) 합계
+  function sumSince(days, u) {
+    const last = new Date(E.dates[N - 1]); const from = new Date(last.getTime() - (days - 1) * 864e5);
+    let s = 0, n = 0;
+    for (let i = N - 1; i >= 0 && new Date(E.dates[i]) >= from; i--) { s += total[u][i] || 0; n++; }
+    return [s, n];
+  }
+
+  function renderTiles() {
+    const u = unit, t = document.getElementById('tiles');
+    const [w, wn] = sumSince(7, u), [m, mn] = sumSince(30, u);
+    const holdBtc = F.reduce((a, f) => a + (E.hold[f.k] || 0), 0);
+    const tiles = [
+      ['최근 거래일 ' + E.dates[N - 1].slice(5), total[u][N - 1], ''],
+      ['최근 1주 합계', w, wn + '거래일'],
+      ['최근 1개월 합계', m, mn + '거래일'],
+      ['상장 이후 누적', cum[u][N - 1], '2024-01-11부터'],
+    ];
+    t.innerHTML = tiles.map(([l, v, p]) => `<div class="tile"><div class="l">${l}</div><div class="v ${cls(v)}">${bigS(v, u)}</div><div class="p">${p}</div></div>`).join('')
+      + `<div class="tile"><div class="l">ETF 전체 보유</div><div class="v">${Math.round(holdBtc).toLocaleString('en-US')} BTC</div><div class="p">${E.dates[N - 1]} 기준</div></div>`;
+  }
+
+  // ---- 차트 (SVG 직접)
+  function niceTicks(lo, hi, n) {
+    const span = hi - lo || 1, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+    const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= step0);
+    const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(v);
+    return out;
+  }
+  const short = (v, u) => u === 'usd' ? (Math.abs(v) >= 1000 ? (v / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1) + 'B' : Math.round(v) + 'M')
+                                     : (Math.abs(v) >= 1000 ? (v / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1) + 'k' : Math.round(v));
+  function drawChart(id, kind) {
+    const box = document.getElementById(id), svg = box.querySelector('svg'), tip = box.querySelector('.tip');
+    const u = unit, i0 = range ? Math.max(0, N - range) : 0;
+    const vals = (kind === 'bar' ? total[u] : cum[u]).slice(i0), dates = E.dates.slice(i0), n = vals.length;
+    const W = svg.clientWidth || 600, H = 240, L = 46, R = 8, T = 10, B = 22;
+    const vv = vals.map(v => v ?? 0);
+    let lo = kind === 'bar' ? Math.min(0, ...vv) : Math.min(...vv), hi = kind === 'bar' ? Math.max(0, ...vv) : Math.max(...vv);
+    if (kind !== 'bar') { const pad = (hi - lo) * 0.06 || 1; lo -= pad; hi += pad; }
+    const ticks = niceTicks(lo, hi, 5); lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
+    const x = i => L + (i + 0.5) * (W - L - R) / n, y = v => T + (hi - v) / (hi - lo || 1) * (H - T - B);
+    let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`;
+    for (const tv of ticks) s += `<line x1="${L}" x2="${W - R}" y1="${y(tv)}" y2="${y(tv)}" stroke="var(--grid)"/><text x="${L - 6}" y="${y(tv) + 4}" text-anchor="end">${short(tv, u)}</text>`;
+    if (lo <= 0 && hi >= 0) s += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/>`;
+    // x축: 월/연 라벨
+    let lastLab = -1e9;
+    for (let i = 0; i < n; i++) {
+      const d = dates[i], prev = dates[i - 1];
+      const mark = n > 300 ? (!prev || d.slice(0, 4) !== prev.slice(0, 4)) : (!prev || d.slice(0, 7) !== prev.slice(0, 7));
+      if (mark && x(i) - lastLab > 48) { s += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${n > 300 ? d.slice(0, 4) : d.slice(2, 7)}</text>`; lastLab = x(i); }
+    }
+    if (kind === 'bar') {
+      const bw = Math.max(1, (W - L - R) / n * 0.75);
+      for (let i = 0; i < n; i++) { const v = vals[i]; if (!v) continue;
+        s += `<rect x="${x(i) - bw / 2}" y="${Math.min(y(v), y(0))}" width="${bw}" height="${Math.max(0.5, Math.abs(y(v) - y(0)))}" fill="${v > 0 ? 'var(--in)' : 'var(--out)'}"/>`; }
+    } else {
+      s += `<path d="${vals.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1)).join('')}" fill="none" stroke="var(--line)" stroke-width="2"/>`;
+    }
+    s += `<line class="hl" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--muted)" stroke-dasharray="3 3" visibility="hidden"/></svg>`;
+    svg.outerHTML = s;
+    const nsvg = box.querySelector('svg'), hl = nsvg.querySelector('.hl');
+    nsvg.onmousemove = ev => {
+      const r = nsvg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width;
+      const i = Math.max(0, Math.min(n - 1, Math.floor((px - L) / ((W - L - R) / n))));
+      hl.setAttribute('x1', x(i)); hl.setAttribute('x2', x(i)); hl.setAttribute('visibility', 'visible');
+      tip.style.display = 'block';
+      tip.innerHTML = `${dates[i]} · <b class="${cls(vals[i])}">${kind === 'bar' ? sign(vals[i], u) : fmt(vals[i], u)}</b> ${uname(u)}`;
+      const tx = (x(i) * r.width / W); tip.style.left = Math.min(r.width - tip.offsetWidth, Math.max(0, tx - tip.offsetWidth / 2)) + 'px'; tip.style.top = '-6px';
+    };
+    nsvg.onmouseleave = () => { tip.style.display = 'none'; hl.setAttribute('visibility', 'hidden'); };
+  }
+
+  // ---- 표
+  function renderTable() {
+    const u = unit, i0 = range ? Math.max(0, N - range) : 0;
+    // 기간 안에 값이 한 번이라도 있는 종목만
+    const cols = F.filter(f => E[u][f.k].slice(i0).some(v => v != null));
+    const cell = v => v == null ? '<td class="na">—</td>' : `<td class="${v > 0 ? 'in' : v < 0 ? 'out' : 'zero'}">${fmt(v, u)}</td>`;
+    let h = '<thead><tr><th>날짜</th>' + cols.map(f => `<th>${f.t}<span class="iss">${f.issuer}</span></th>`).join('') + '<th class="tot">합계</th></tr></thead><tbody>';
+    // 기간 합계 줄
+    const colSum = cols.map(f => E[u][f.k].slice(i0).reduce((a, v) => a + (v || 0), 0));
+    const tsum = total[u].slice(i0).reduce((a, v) => a + (v || 0), 0);
+    h += `<tr class="sum"><td>기간 합계</td>${colSum.map(cell).join('')}${cell(tsum).replace('<td class="', '<td class="tot ')}</tr>`;
+    for (let i = N - 1; i >= i0; i--) {
+      const d = E.dates[i], gap = E.gaps && E.gaps[d];
+      const mon = i < N - 1 && E.dates[i + 1].slice(0, 7) !== d.slice(0, 7);
+      h += `<tr${mon ? ' class="mon"' : ''}><td>${d}${gap ? ` <span class="gap" title="${gap.join(', ')} 자료 없음 → 이 날에 합쳐짐">†</span>` : ''}</td>`
+        + cols.map(f => cell(E[u][f.k][i])).join('') + cell(total[u][i]).replace('<td class="', '<td class="tot ') + '</tr>';
+    }
+    document.getElementById('tbl').innerHTML = h + '</tbody>';
+    document.getElementById('tnote').textContent = `(${uname(u)}, ${N - i0}거래일, 최신이 위)`;
+  }
+
+  function render() { renderTiles(); drawChart('cBar', 'bar'); drawChart('cCum', 'line'); renderTable(); }
+  document.querySelectorAll('[data-unit]').forEach(b => b.onclick = () => {
+    unit = b.dataset.unit; document.querySelectorAll('[data-unit]').forEach(x => x.classList.toggle('on', x === b)); render(); });
+  document.querySelectorAll('[data-range]').forEach(b => b.onclick = () => {
+    range = +b.dataset.range; document.querySelectorAll('[data-range]').forEach(x => x.classList.toggle('on', x === b)); render(); });
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { drawChart('cBar', 'bar'); drawChart('cCum', 'line'); }, 150); });
+  render();
+})();
+</script>
+</body>
+</html>

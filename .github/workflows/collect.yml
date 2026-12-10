@@ -47,6 +47,13 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python collect_us.py
 
+      # 현물 BTC ETF 종목별 순유입(etf.html) — 실패해도 DB에 있던 값으로 내보내고, 그마저 실패해도 배포는 계속 (2026-12-10)
+      - name: 수집 (ETF 종목별 유입)
+        continue-on-error: true
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python collect_etf.py
+
       - name: DB 저장 (db 브랜치 덮어쓰기)
         run: |
           rm -rf /tmp/dbrepo && mkdir /tmp/dbrepo && cp data/btc.db /tmp/dbrepo/
@@ -60,9 +67,9 @@ jobs:
       - name: 사이트 파일 모으기
         run: |
           mkdir -p _site/data
-          cp dashboard.html roi.html us.html us_roi.html events.js manual_data.js _site/
+          cp dashboard.html roi.html etf.html us.html us_roi.html events.js manual_data.js _site/
           cp data/*.js _site/data/
-          printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=dashboard.html"><title>BTC 온체인 노트</title><a href="dashboard.html">대시보드</a> · <a href="roi.html">ROI 분석</a> · <a href="us.html">미국 증시 체크리스트</a> · <a href="us_roi.html">미국 증시 ROI 비교</a>\n' > _site/index.html
+          printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=dashboard.html"><title>BTC 온체인 노트</title><a href="dashboard.html">대시보드</a> · <a href="roi.html">ROI 분석</a> · <a href="etf.html">ETF 유입</a> · <a href="us.html">미국 증시 체크리스트</a> · <a href="us_roi.html">미국 증시 ROI 비교</a>\n' > _site/index.html
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

@@ -7,7 +7,7 @@
 |---|---|
 | 데이터 업데이트 + 대시보드 열기 | 바탕화면 **"BTC 데이터 수집"** 바로가기 더블클릭 (= 이 폴더의 `update.bat`). 언제 눌러도 됨 — bitcoin-data.com 지표는 하루 1번만 받고 나머지는 최신까지 채움 |
 | 대시보드만 열기 | `dashboard.html` 더블클릭 |
-| 아무 컴퓨터·휴대폰에서 보기 (2026-12-04) | **https://coinrichjk30-coder.github.io/btc-onchain/** (ROI는 `/roi.html`). 공개 저장소 github.com/coinrichjk30-coder/btc-onchain. GitHub Actions(`.github/workflows/collect.yml`)가 매일 09:07(한국 시간) 예약이지만 GitHub 사정으로 몇 시간 늦을 수 있음(12/5·12/6은 18시대에 돎) → **AWS(EventBridge Scheduler `cron(5 9 * * ? *)` Asia/Seoul → Lambda `tools/aws_trigger/lambda_function.py`)가 매일 09:05에 workflow_dispatch로 시작시킴**(2026-12-07 설정·테스트 성공, 서울 리전 ap-northeast-2, 함수 `btc-onchain-trigger`, 일정 `btc-onchain-daily-0905`(재시도 2시간·5회), PC 꺼져 있어도 됨, 토큰은 Lambda 환경변수 `GITHUB_TOKEN`: fine-grained·btc-onchain만·Actions Read and write — 새 토큰 화면에선 'Add permissions'로 Actions를 직접 추가해야 함, 만료되면 새로 발급해 Lambda 환경 변수 값만 교체), 09:07 GitHub 예약은 예비, 저장소 Actions 탭 → collect → Run workflow로 바로 실행도 가능. 누적 DB는 `db` 브랜치(파일 하나 덮어쓰기), 원드라이브 PC의 DB와는 따로 쌓임. 바이낸스 선물(펀딩비·OI·롱숏)은 GitHub 서버(미국)에서 막힘(HTTP 451) → `fetch_derivs`가 자동으로 **OKX**로 대체(펀딩비는 그대로, OI·롱숏 2개는 겹치는 날의 바이낸스÷OKX 중앙값을 곱해 바이낸스 수준으로 환산, 배수는 DB state `okx_scale_*`). 이 PC에선 바이낸스가 되므로 그대로 바이낸스 |
+| 아무 컴퓨터·휴대폰에서 보기 (2026-12-04) | **https://coinrichjk30-coder.github.io/btc-onchain/** (ROI는 `/roi.html`, ETF 유입은 `/etf.html`). 공개 저장소 github.com/coinrichjk30-coder/btc-onchain. GitHub Actions(`.github/workflows/collect.yml`)가 매일 09:07(한국 시간) 예약이지만 GitHub 사정으로 몇 시간 늦을 수 있음(12/5·12/6은 18시대에 돎) → **AWS(EventBridge Scheduler `cron(5 9 * * ? *)` Asia/Seoul → Lambda `tools/aws_trigger/lambda_function.py`)가 매일 09:05에 workflow_dispatch로 시작시킴**(2026-12-07 설정·테스트 성공, 서울 리전 ap-northeast-2, 함수 `btc-onchain-trigger`, 일정 `btc-onchain-daily-0905`(재시도 2시간·5회), PC 꺼져 있어도 됨, 토큰은 Lambda 환경변수 `GITHUB_TOKEN`: fine-grained·btc-onchain만·Actions Read and write — 새 토큰 화면에선 'Add permissions'로 Actions를 직접 추가해야 함, 만료되면 새로 발급해 Lambda 환경 변수 값만 교체), 09:07 GitHub 예약은 예비, 저장소 Actions 탭 → collect → Run workflow로 바로 실행도 가능. 누적 DB는 `db` 브랜치(파일 하나 덮어쓰기), 원드라이브 PC의 DB와는 따로 쌓임. 바이낸스 선물(펀딩비·OI·롱숏)은 GitHub 서버(미국)에서 막힘(HTTP 451) → `fetch_derivs`가 자동으로 **OKX**로 대체(펀딩비는 그대로, OI·롱숏 2개는 겹치는 날의 바이낸스÷OKX 중앙값을 곱해 바이낸스 수준으로 환산, 배수는 DB state `okx_scale_*`). 이 PC에선 바이낸스가 되므로 그대로 바이낸스 |
 | 코드 고친 뒤 | 이 폴더가 git 저장소 → `git add -A; git commit -m "..."; git push` 하면 다음 수집 때(또는 Run workflow) 온라인판에 반영 |
 | 매일 자동 수집 (이 PC) | 2026-11-17에 한 PC에만 등록함 (매일 09:00으로 변경 2026-12-07, 작업 이름 "BTC onchain collect", PC 대시보드만 갱신, 온라인판은 AWS 담당). 다른 PC엔 등록하지 말 것. 폴더를 원드라이브로 옮길 때 작업 경로도 바꿈 |
 | 자동 수집 해제 | `schtasks /delete /tn "BTC onchain collect" /f` |
@@ -23,6 +23,7 @@
 - **도미넌스 (2026-11-30 추가)**: 테더 도미넌스(USDT.D) = Coin Metrics USDT 시총 ÷ CoinMarketCap 전체 암호화폐 시총(2017~, 그 전은 USDT가 너무 작아 뺌). 비트코인 도미넌스 = CoinMarketCap 값(2014~). 이더리움 도미넌스 = Coin Metrics ETH 시총 ÷ 전체 시총(2015-08~, CMC 값은 2020-10부터라 직접 계산). collect.py의 `fetch_usdt_dom`이 받음(CoinMarketCap은 웹사이트용 **비공식 API** — 막히면 이 항목만 실패). 쓰이는 곳: 대시보드 "채권과 비트코인" 카드의 비교 대상(테더 도미넌스, 축 뒤집기 포함)·조건 지표(그룹 "심리"), roi.html 자산 목록(세 도미넌스 모두, 수익률 = 도미넌스 값 자체의 변화율, 사이클 판정 기준 테더·이더리움 30%·비트코인 15%)
 - **roi.html 이더리움 (2026-11-29 추가)**: 자산 목록에 이더리움 추가(`?asset=eth`). 가격은 Coin Metrics 무료 API 일별 종가(UTC, 2015-08~), collect.py의 `fetch_eth`가 받아 `data/stocks.js`에 같이 넣음. 24시간 거래라 주말도 그대로 쓰고 DCA 요일 분석은 7일 전부. 사이클 고점·바닥은 **50%** 넘게 빠진 하락장 기준으로 자동 계산
 - **roi.html 연준 금리 차트 (2026-11-27 추가)**: "기준점 이후 ROI" 차트 바로 아래에 같은 날짜 축(기준일 = 0일)으로 **연준 기준금리(목표 범위 상단, %)** 를 기준점마다 같은 색 선으로 그림. 예: 기준점을 "연준 첫 금리 인상"으로 두면 2015·2022·2026 인상 사이클의 금리 경로를 가격과 나란히 비교. 마우스를 올리면 그날 금리와 기준일 대비 변화(%p). 한쪽 차트를 드래그 확대·더블클릭하면 다른 쪽도 같이 움직임. "연준 금리 차트 같이 보기" 체크로 끄고 켬. 데이터는 FRED(DFEDTARU, 2008-12 이전은 DFEDTAR, 1982-09~) — investing.com '연준 금리 결정'과 같은 결정 값이고, collect.py가 `data/stocks.js`의 `fed`로 내보냄
+- `collect_etf.py` → `data/etf.js` → `etf.html` — **ETF 유입** (2026-12-10): 미국 현물 BTC ETF 종목별 일별 순유입 표(아래 '현물 BTC ETF 종목별 유입' 참고)
 - `events.js` — 이벤트 날짜 목록(연준 금리·QT, 셧다운, ETF 등). 메모장으로 줄 추가 → roi.html 새로고침. IPO·중간 바닥은 예시만 주석으로 있음
 - 색: 한국식 — 상승 빨강, 하락 파랑
 - 자동 수집: PowerShell `Register-ScheduledTask`로 등록되어 있음 (작업 이름 "BTC onchain collect")
@@ -64,6 +65,15 @@
 - **빅테크 5개사 회사채 발행액·S&P 500 순부채**는 API가 없어 영상에서 말한 숫자만 `manual_data.js`에 손으로 넣음(2010·2024·2025·2026, 2027 골드만 전망). 메모장으로 고칠 수 있음.
 - "채권과 비트코인" 카드에서 왼쪽 자산을 **S&P 500**으로 바꿀 수 있음(상관계수는 화면에서 바로 계산).
 - 조건 분석용 일간 지표(그룹 "주식·기업"): S&P 500, 회사채 금리차, 기업이익 증가율, 기업 부채÷시가총액. 월간·분기 값은 **발표 시차를 반영해 늦춰서** 채움(금리차: 다음 달 15일, 기업이익: 분기 끝+60일, 부채비율: 분기 끝+70일) → 백테스트에 미래 데이터가 안 섞임. 장기 카드 차트는 관측 시점 기준.
+
+### 현물 BTC ETF 종목별 유입 (`etf.html`) — 2026-12-10 추가
+- Farside(farside.co.uk/btc)처럼 **날짜 행 × 종목 열** 순유입 표 + 합계. 유입 초록·유출 빨강(이 페이지만 업계 관례, 나머지는 한국식 색). 표 위에 하루 순유입 막대·누적 순유입 선·최근 거래일/1주/1개월/누적 합계·전체 보유 BTC. 단위 버튼(백만 달러 ↔ BTC), 기간 버튼(3개월·6개월·1년·전체). 대시보드·ROI 상단 메뉴 "ETF 유입"으로 감. 온라인: https://coinrichjk30-coder.github.io/btc-onchain/etf.html
+- 자료: **research.smashfi.me/etf**(= btcetffundflow.com) 페이지 HTML 안의 Next.js 데이터(`initialData.series`)에서 종목별 **보유 BTC·순자산(USD)** 2024-01-11~ 전체 이력을 꺼냄(robots.txt 허용, 키 없음). IBIT 순자산이 iShares 공식 값과 맞는 것 확인(2026-12-09 $35.38B). Farside는 자동 접속 403(Cloudflare), SoSoValue는 키 필요, bitbo.io는 종목별이 최근 2주뿐이라 안 씀.
+- 계산: 순유입(BTC) = 보유 BTC 전 거래일 대비 변화. 백만 달러 = 그 BTC × 그날 기준가(각 ETF '순자산 ÷ 보유 BTC'의 중앙값 = NAV용 비트코인 가격). 출처의 `dailyFlowUsd`는 순자산 변화(가격 변동 포함)라 쓰지 않음.
+- 예외: ① 상장 첫날은 보유량 전체(시드 포함)를 유입으로 봄, GBTC 첫날(2024-01-11)은 비움 ② 2024-07-30/31 GBTC → 미니(BTC) 분할 26,936 BTC는 뺌 ③ 휴장일이 아닌데 비어 있는 거래일(2025-03-03, 2026-12-01·02)은 다음 날 값에 합쳐져 있고 표에 † 표시(뉴욕증시 휴장일 목록은 `collect_etf.py`의 `NYSE_HOLIDAYS`, **2028년 것은 나중에 추가**) ④ 맨 끝 날 보유량이 하나도 안 바뀌었으면 공시 전으로 보고 뺌.
+- Farside와 다를 수 있는 점: Farside는 발행 주식 수 × NAV 기준, 일부 운용사(FBTC·BITB 등)는 보유량 공시가 하루 늦어 그 종목만 하루 밀릴 수 있음. 여러 날 합계는 대체로 맞음.
+- 받은 값은 `data/btc.db` obs 표(`etfh_<종목>` 보유 BTC, `etfaum_<종목>` 순자산, `etf_btcpx` 출처 가격)에 쌓음 → 출처가 막혀도 마지막 값으로 페이지를 만듦. `python collect_etf.py --export`는 받지 않고 내보내기만. `update.bat`·`collect.yml`(실패해도 나머지 계속)에서 매일 실행. 기존 `etf_flow`(bitcoin-data.com 합계) 지표는 그대로 둠.
+- 출처 사이트 구조가 바뀌면 "[실패] ETF 종목별(smashfi): ... initialData를 못 찾음"이 뜸 → `fetch()`의 파싱만 고치면 됨.
 
 ### 미국 증시 ROI 비교 (`us_roi.html`) — 2026-12-09 추가
 - 같은 사건이 일어난 날을 0일로 맞춰 과거 사례의 주가 경로를 겹쳐 보는 화면(예: 역대 첫 금리 인상 이후 S&P·나스닥·금). 체크리스트와 상단 메뉴로 오감. 데이터는 `data/us.js` 그대로(쉴러 월평균 주가 `spxm`을 추가해 1928년 전 사례도 그림).
