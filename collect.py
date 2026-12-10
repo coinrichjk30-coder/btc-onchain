@@ -331,7 +331,31 @@ BGD = {
     "vdd_mult": "vdd-multiple",                   # VDD 배수(가치 가중 코인 데이 소멸 ÷ 1년 평균), /csv로 전체 이력
     "whale_sply_1k": "coins-addr-10K-1K-BTC",     # 1,000~10,000 BTC 주소들이 가진 BTC (최근 4년치부터 쌓임)
     "whale_sply_10k": "coins-addr-10K-BTC",       # 10,000 BTC 이상 주소들이 가진 BTC
+    # 거래소별 선물 미결제약정(USD, 2022-12-10~) — 2026-12-10 추가. 한 번 부르면 거래소 여러 개가 같이 와서 아래 _put_oi_futures로 따로 저장
+    "oi_fut": "open-interest-futures",
 }
+
+# 거래소별 선물 미결제약정: 응답 필드 이름 → DB 지표 이름(oi_fut_<거래소>), 원천 합계는 oi_fut_total
+# (원천 합계는 거래소가 빠진 날 크게 줄어듦 → 대시보드용 oi_all_usd는 export에서 거래소별 값을 짧은 공백만 채워 다시 더함)
+OI_FUT_TOTAL = "openInterestFutures"
+
+
+def _put_oi_futures(con, data):
+    n = 0
+    for r in data:
+        d = r.get("d")
+        if not d:
+            continue
+        for k, v in r.items():
+            if k in ("d", "unixTs", "delayed", "message") or v in (None, ""):
+                continue
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                continue
+            put(con, "oi_fut_total" if k == OI_FUT_TOTAL else "oi_fut_" + k, [(d, v)])
+        n += 1
+    return n
 
 
 def _pick_value(rec, endpoint):
@@ -430,7 +454,7 @@ def fetch_bgd(con):
         if get_state(con, f"bgd_fetched:{metric}") == today:
             msgs.append(f"{metric} 오늘 이미 받음")
             continue
-        last = last_date(con, metric)
+        last = last_date(con, "oi_fut_total" if metric == "oi_fut" else metric)
         url = f"https://bitcoin-data.com/v1/{ep}"
         if last:
             url += "?startday=" + ds(datetime.strptime(last, "%Y-%m-%d").date() - timedelta(days=3))
@@ -443,8 +467,11 @@ def fetch_bgd(con):
             raise
         if isinstance(data, dict):
             data = data.get("content") or data.get("data") or []
-        rows = [(r["d"], _pick_value(r, ep)) for r in data if "d" in r]
-        n = put(con, metric, rows)
+        if metric == "oi_fut":
+            n = _put_oi_futures(con, data)
+        else:
+            rows = [(r["d"], _pick_value(r, ep)) for r in data if "d" in r]
+            n = put(con, metric, rows)
         set_state(con, f"bgd_fetched:{metric}", today)
         con.commit()
         msgs.append(f"{metric} {n}일")
@@ -715,6 +742,8 @@ META = {
     "funding_7d": ("펀딩비 7일 평균", "%/일", "파생", "펀딩비 일합계의 7일 평균", 4),
     "oi_usd": ("미결제약정", "USD", "파생", "바이낸스 BTCUSDT 미결제약정. 바이낸스가 30일치만 주므로 매일 수집하며 쌓임. 바이낸스가 막히면 OKX 값을 바이낸스 수준으로 환산해 이어 붙임", 0),
     "oi_chg_7d": ("미결제약정 7일 변화", "%", "파생", "7일 전 대비 OI 변화율", 1),
+    "oi_all_usd": ("선물 미결제약정 (전체 거래소)", "USD", "파생", "바이낸스·바이비트·OKX·비트겟·Deribit·Gate 등 주요 거래소 BTC 선물 미결제약정 합계(달러). 2022-12부터만 있음. 원천 자료에서 거래소가 7일 이하로 빠진 날은 그 거래소의 직전 값으로 채워 더함(비트겟이 빠진 2025-11-29~2026-01-13은 채우지 않아 약 8% 작게 나옴) (bitcoin-data.com, 1~2일 지연)", 0),
+    "elr": ("추정 레버리지 비율", "", "파생", "(전체 거래소 선물 미결제약정 ÷ 가격) ÷ 거래소 보유 BTC. 거래소에 맡긴 코인 대비 선물 포지션이 얼마나 큰지 = 레버리지가 얼마나 쌓였는지. CryptoQuant의 Estimated Leverage Ratio와 개념은 같지만 거래소 보유량 출처(Coin Metrics)가 달라 수치 크기가 다를 수 있음. 2022-12부터만 있음 (bitcoin-data.com 미결제약정 + Coin Metrics 거래소 보유량)", 3),
     "ls_global": ("롱숏 계정 비율", "배", "파생", "바이낸스 전체 계정 중 롱 계정 ÷ 숏 계정. 높을수록 개미가 롱에 쏠림 (매일 수집하며 쌓임, 바이낸스가 막히면 OKX 값 환산)", 2),
     "ls_top": ("탑트레이더 롱숏(포지션)", "배", "파생", "바이낸스 상위 트레이더 포지션 기준 롱 ÷ 숏 (매일 수집하며 쌓임, 바이낸스가 막히면 OKX 값 환산)", 2),
     "sopr": ("SOPR", "", "온체인 손익", "그날 움직인 코인의 매도가 ÷ 매수가. 1 미만이면 손절 물량 우세 (bitcoin-data.com, 1주 지연)", 4),
@@ -906,6 +935,49 @@ def export(con):
     f7 = sma(S["funding"], 7)
     S["funding_7d"] = f7
     S["oi_chg_7d"] = pct_change(S["oi_usd"], 7)
+    # 전체 거래소 선물 미결제약정·추정 레버리지 비율 (2026-12-10)
+    # bitcoin-data.com 원천 합계는 거래소 몇 곳이 빠진 날(예: 2026-09-18~19 바이낸스 없음) 반토막이 남
+    # → 거래소별로 '앞뒤로 값이 있는 7일 이하 공백'만 직전 값으로 채운 뒤 다시 더함. 끝부분 공백·긴 공백은 채우지 않음
+    def fill_gaps(arr, max_gap=7):
+        out, i, n = list(arr), 0, len(arr)
+        while i < n:
+            if out[i] is None and i > 0 and out[i - 1] is not None:
+                j = i
+                while j < n and arr[j] is None:
+                    j += 1
+                if j < n and j - i <= max_gap:
+                    for t in range(i, j):
+                        out[t] = out[i - 1]
+                i = j
+            else:
+                i += 1
+        return out
+
+    oi_keys = sorted({m[7:] for m in raw if m.startswith("oi_fut_") and m != "oi_fut_total"})
+    oi_ex = {k: fill_gaps(col("oi_fut_" + k)) for k in oi_keys}
+    oi_tot_raw = col("oi_fut_total")
+    S["oi_all_usd"] = [sum(oi_ex[k][i] or 0 for k in oi_keys) if oi_tot_raw[i] is not None else None for i in range(len(dates))]
+    # 거래소 보유량이 하루 늦게 오면 최대 3일만 직전 값으로 채움
+    exs, last_ex, gap = [], None, 99
+    for v in S["exch_supply"]:
+        if v is not None:
+            last_ex, gap = v, 0
+        else:
+            gap += 1
+        exs.append(last_ex if gap <= 3 else None)
+    S["elr"] = [o / p / e if o and p and e else None for o, p, e in zip(S["oi_all_usd"], price, exs)]
+    # 거래소별 구성(쌓은 그래프용): 큰 6곳 + 나머지 '기타', 단위 십억 달러
+    oi_mix = None
+    oi_i0 = next((i for i, v in enumerate(S["oi_all_usd"]) if v is not None), None)
+    if oi_i0 is not None:
+        OI_MAIN = [("binance", "바이낸스"), ("bybit", "바이비트"), ("okx", "OKX"), ("bitget", "비트겟"), ("deribit", "Deribit"), ("gateIo", "Gate")]
+        main = [(oi_ex.get(k) or col("oi_fut_" + k))[oi_i0:] for k, _ in OI_MAIN]
+        tot = S["oi_all_usd"][oi_i0:]
+        last_i = max(i for i, v in enumerate(tot) if v is not None)
+        rows = [[None if a[i] is None else round(a[i] / 1e9, 3) for a in main] for i in range(last_i + 1)]
+        other = [None if tot[i] is None else round(max(0.0, tot[i] - sum(a[i] or 0 for a in main)) / 1e9, 3) for i in range(last_i + 1)]
+        oi_mix = {"start": dates[oi_i0], "names": [n for _, n in OI_MAIN] + ["기타"],
+                  "v": [[r[j] for r in rows] for j in range(len(OI_MAIN))] + [other]}
 
     # 순유동성: 주간·일간 데이터를 날짜별로 마지막 값으로 채운 뒤 계산 (세 값이 모두 있는 날부터)
     def ffill(m):
@@ -1246,6 +1318,7 @@ def export(con):
         "whale_inputs": whale_inputs,   # 고래 활동 점수 입력별 점수(카드 표용)
         "risk_inputs": risk_inputs,     # 종합 온체인 리스크 구성 지표: [key, 이름, 설명, 0~1 점수 배열, 원값 배열]
         "tech_inputs": tech_inputs,     # 기술적 종합 지수 구성 지표: 같은 형식
+        "oi_mix": oi_mix,               # 거래소별 선물 미결제약정 구성 {start, names, v: [거래소별 일간 배열(십억 달러)]}
         "lastobs": {k: max(raw[k]) for k in ("price", "spx", "ixic", "soxx") if raw.get(k)},
     }
     with open(JS_PATH, "w", encoding="utf-8") as f:

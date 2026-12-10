@@ -23,6 +23,7 @@
   --down: #2a64c6;
   --wash: rgba(11,11,11,0.04);
   --accent: #2a78d6;
+  --oi1: #257de0; --oi2: #f47230; --oi3: #00b894; --oi4: #f2a600; --oi5: #ee7fac; --oi6: #008a17; --oi7: #b5b3ab;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -31,6 +32,7 @@
     --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
     --price: #3987e5; --metric: #d95926; --hit: rgba(25,158,112,0.22); --hit-strong: #199e70;
     --up: #ef6b6b; --down: #5b9cf0; --wash: rgba(255,255,255,0.05); --accent: #3987e5;
+    --oi1: #338ced; --oi2: #e76624; --oi3: #00a888; --oi4: #d28e05; --oi5: #e24d8b; --oi6: #0aac23; --oi7: #5c5b57;
   }
 }
 :root[data-theme="dark"] {
@@ -39,6 +41,7 @@
   --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
   --price: #3987e5; --metric: #d95926; --hit: rgba(25,158,112,0.22); --hit-strong: #199e70;
   --up: #ef6b6b; --down: #5b9cf0; --wash: rgba(255,255,255,0.05); --accent: #3987e5;
+  --oi1: #338ced; --oi2: #e76624; --oi3: #00a888; --oi4: #d28e05; --oi5: #e24d8b; --oi6: #0aac23; --oi7: #5c5b57;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink);
@@ -256,6 +259,16 @@ button.back { white-space: nowrap; }
     </div>
     <div class="chartwrap" id="cw2"><svg id="c2" tabindex="0" role="img" aria-label="선택한 지표 차트"></svg></div>
     <div class="tip" id="tip"></div>
+  </section>
+
+  <section class="card" style="position:relative" id="oiMixCard">
+    <div class="charthead">
+      <span class="t">거래소별 선물 미결제약정 구성 (십억 달러, 쌓은 그래프)</span>
+      <span class="row" id="oiLegend" style="gap:10px;flex-wrap:wrap"></span>
+    </div>
+    <div class="chartwrap" id="oiw"><svg id="oiSvg" tabindex="0" role="img" aria-label="거래소별 BTC 선물 미결제약정을 쌓은 그래프"></svg></div>
+    <div class="tip" id="oiTip"></div>
+    <p class="note">bitcoin-data.com 거래소별 BTC 선물 미결제약정(2022-12-10~). 큰 6곳(바이낸스·바이비트·OKX·비트겟·Deribit·Gate)을 따로, 나머지(쿠코인·비트파이넥스·크라켄·Crypto.com·후오비·비트멕스 등)는 '기타'로 묶었어요. 맨 위 선이 전체 합계 = '선물 미결제약정 (전체 거래소)'이고, 이 합계를 그날 가격과 거래소 보유 BTC로 나눈 것이 추정 레버리지 비율이에요. 원천 자료에서 거래소가 7일 이하로 빠진 날은 그 거래소의 직전 값으로 채웠어요. 차트 위에 마우스를 올리면 그날 거래소별 값이 나와요.</p>
   </section>
 
   <section class="card" style="position:relative" id="bondCard">
@@ -539,7 +552,7 @@ button.back { white-space: nowrap; }
   const M = {}; Object.keys(D.meta).forEach((k) => { if (S[k] && S[k].some((v) => v != null)) M[k] = D.meta[k]; });
   const P = S.price;
   const HORIZONS = [7, 30, 90, 180, 365];
-  const LOG_KEYS = new Set(["price", "spx", "ixic", "soxx", "realized_price", "hashrate", "oi_usd", "active_addr", "tx_count", "terminal_price", "cvdd", "thermocap", "opt_oi_usd"]);
+  const LOG_KEYS = new Set(["price", "spx", "ixic", "soxx", "realized_price", "hashrate", "oi_usd", "active_addr", "tx_count", "terminal_price", "cvdd", "thermocap", "opt_oi_usd", "oi_all_usd"]);
   const TILE_KEYS = ["price", "risk_composite", "tech_composite", "mvrv", "mvrv_z", "nupl", "mayer", "puell", "fng", "funding_7d", "sth_mvrv", "sopr", "supply_loss_pct", "exch_netflow_7d", "drawdown", "hash_ribbon", "ls_global", "fed_rate", "net_liq", "liq_risk", "us10y", "corr_btc_tlt_3m"];
   const $ = (id) => document.getElementById(id);
   const el = (tag, attrs, text) => { const e = document.createElement(tag); if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
@@ -2488,6 +2501,84 @@ button.back { white-space: nowrap; }
   function update() { compute(); renderResults(); renderCharts(); renderEpisodes(); if (bearRender) bearRender(); if (riskRender) riskRender(); if (techRender) techRender(); save(); }
   renderTiles(); renderConds(); update();
 
+  // ---------- 거래소별 선물 미결제약정 구성 (2026-12-10, collect.py export의 oi_mix). 추정 레버리지 비율·전체 OI 카드에 같이 나옴
+  (function () {
+    const OM = D.oi_mix, card = $("oiMixCard");
+    if (!card) return;
+    if (!OM) { card.style.display = "none"; return; }
+    const NS = "http://www.w3.org/2000/svg", svg = $("oiSvg"), tip = $("oiTip"), wrap = $("oiw");
+    const sv = (tag, a, parent) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e; };
+    const names = OM.names, V = OM.v, L = V[0].length, i0 = dates.indexOf(OM.start);
+    const COLS = names.map((_, j) => `var(--oi${j + 1})`);
+    const lg = $("oiLegend");
+    names.forEach((n, j) => { const s = el("span", { class: "legend" }); const i = el("i"); i.style.background = COLS[j]; i.style.borderColor = COLS[j]; s.append(i, n); lg.appendChild(s); });
+    // 누적 합(아래 → 위: 바이낸스가 맨 아래)
+    const cum = [], tot = [];
+    for (let t = 0; t < L; t++) {
+      let acc = 0; const row = [];
+      for (let j = 0; j < V.length; j++) { acc += V[j][t] || 0; row.push(acc); }
+      cum.push(row); tot.push(acc);
+    }
+    let hov = null;
+    function draw() {
+      if (card.hidden || card.style.display === "none") return;
+      const W = Math.max(320, wrap.clientWidth), H = Math.round(Math.min(360, Math.max(220, W * 0.32)));
+      const PL = 44, PR = 10, PT = 10, PB = 24;
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H); svg.textContent = "";
+      const mx = Math.max(...tot) * 1.05 || 1;
+      const X = (t) => PL + t / Math.max(1, L - 1) * (W - PL - PR), Y = (v) => PT + (1 - v / mx) * (H - PT - PB);
+      const step = Math.pow(10, Math.floor(Math.log10(mx / 4))), tk = [1, 2, 5, 10].map((m) => m * step).find((s) => mx / s <= 6) || step * 10;
+      for (let v = 0; v <= mx; v += tk) {
+        sv("line", { x1: PL, x2: W - PR, y1: Y(v), y2: Y(v), stroke: v ? "var(--grid)" : "var(--axis)", "stroke-width": 1 }, svg);
+        const tx = sv("text", { x: PL - 6, y: Y(v) + 4, "text-anchor": "end", fill: "var(--muted)", "font-size": 11 }, svg); tx.textContent = "$" + v + "B";
+      }
+      let lastY = "";
+      for (let t = 0; t < L; t++) { const d = dates[i0 + t]; if (d && d.slice(0, 4) !== lastY && d.slice(5) <= "01-31") { lastY = d.slice(0, 4);
+        sv("line", { x1: X(t), x2: X(t), y1: PT, y2: H - PB, stroke: "var(--grid)", "stroke-width": 1 }, svg);
+        const tx = sv("text", { x: X(t) + 3, y: H - 8, fill: "var(--muted)", "font-size": 11 }, svg); tx.textContent = lastY; } }
+      const stride = Math.max(1, Math.floor(L / (W - PL - PR)));
+      const idx = []; for (let t = 0; t < L; t += stride) idx.push(t); if (idx[idx.length - 1] !== L - 1) idx.push(L - 1);
+      for (let j = V.length - 1; j >= 0; j--) {
+        const up = idx.map((t, q) => (q ? "L" : "M") + X(t).toFixed(1) + " " + Y(cum[t][j]).toFixed(1)).join("");
+        const lo = idx.slice().reverse().map((t) => "L" + X(t).toFixed(1) + " " + Y(j ? cum[t][j - 1] : 0).toFixed(1)).join("");
+        sv("path", { d: up + lo + "Z", fill: COLS[j], "fill-opacity": 0.85, stroke: "var(--surface)", "stroke-width": 1, "stroke-linejoin": "round" }, svg);
+      }
+      if (hov != null) {
+        sv("line", { x1: X(hov), x2: X(hov), y1: PT, y2: H - PB, stroke: "var(--ink-2)", "stroke-width": 1, "stroke-dasharray": "3 3" }, svg);
+      }
+      svg._X = X; svg._PL = PL; svg._PR = PR; svg._W = W;
+    }
+    function showTip(t, px, py) {
+      tip.textContent = "";
+      tip.appendChild(el("div", { class: "d" }, dates[i0 + t]));
+      const tb = el("table"); tb.style.borderCollapse = "collapse";
+      for (let j = V.length - 1; j >= 0; j--) {
+        const tr = el("tr"), c0 = el("td"), sw = el("i"); sw.style.cssText = `display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;background:${COLS[j]}`;
+        c0.append(sw, names[j]); const c1 = el("td", null, V[j][t] == null ? "–" : "$" + V[j][t].toFixed(2) + "B"); c1.style.cssText = "text-align:right;padding-left:12px;font-variant-numeric:tabular-nums";
+        tr.append(c0, c1); tb.appendChild(tr);
+      }
+      const tr = el("tr"), a = el("td", null, "합계"), b = el("td", null, "$" + tot[t].toFixed(2) + "B"); a.style.fontWeight = b.style.fontWeight = "600"; b.style.textAlign = "right"; tr.append(a, b); tb.appendChild(tr);
+      const e = S.elr ? S.elr[i0 + t] : null;
+      if (e != null) { const tr2 = el("tr"), a2 = el("td", null, "추정 레버리지"), b2 = el("td", null, e.toFixed(3)); b2.style.textAlign = "right"; tr2.append(a2, b2); tb.appendChild(tr2); }
+      tip.appendChild(tb);
+      tip.style.display = "block";
+      const cw = card.clientWidth, tw = tip.offsetWidth;
+      tip.style.left = Math.min(cw - tw - 8, px + 14) + "px"; tip.style.top = (py + 10) + "px";
+    }
+    function onMove(ev) {
+      if (!svg._X) return;
+      const r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) / r.width * svg._W;
+      const t = Math.max(0, Math.min(L - 1, Math.round((sx - svg._PL) / (svg._W - svg._PL - svg._PR) * (L - 1))));
+      hov = t; draw();
+      const cr = card.getBoundingClientRect();
+      showTip(t, ev.clientX - cr.left, ev.clientY - cr.top);
+    }
+    svg.addEventListener("mousemove", onMove);
+    svg.addEventListener("mouseleave", () => { hov = null; tip.style.display = "none"; draw(); });
+    let ort; window.addEventListener("resize", () => { clearTimeout(ort); ort = setTimeout(draw, 150); });
+    draw();
+  })();
+
   // ---------- 카드형 화면 (2026-12-08): 왼쪽 분류 메뉴 + 카드 격자, 카드를 누르면 차트 하나 크게
   // 주소: #/ 전체 · #/c/분류 · #/m/지표키 (위 가격+아래 지표 차트) · #/p/패널 (전용 카드). 브라우저 뒤로 가기로 목록 복귀
   (function () {
@@ -2495,10 +2586,11 @@ button.back { white-space: nowrap; }
     const mk = (tag, a, parent) => { const e = document.createElementNS(NS2, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e; };
     const has = (id) => { const e = $(id); return !!e && e.style.display !== "none"; };
     const CAT_ORDER = ["종합 리스크", "가격", "온체인 밸류에이션", "온체인 손익", "고래", "옵션", "파생", "거래소", "채굴자", "네트워크", "심리", "유동성(매크로)", "채권", "주식·기업", "분석 도구"];
-    const CAT_OF = { onchain_risk: "종합 리스크" };            // 지표 그룹과 다른 분류에 넣을 것
+    const CAT_OF = { onchain_risk: "종합 리스크" };
+    const OI_MIX_KEYS = new Set(["elr", "oi_all_usd"]);   // 거래소별 미결제약정 구성 그래프를 같이 보여줄 지표            // 지표 그룹과 다른 분류에 넣을 것
     const LIST_SKIP = new Set(["risk_composite", "tech_composite", "whale_score", "stable_ratio_rsi_ema", "stable_ratio_rsi_sig"]); // 전용 카드(종합 리스크·고래 활동 점수)가 대신함
     const REDIRECT = { risk_composite: "risk", tech_composite: "tech", whale_score: "whale", stable_ratio_rsi_ema: "stable", stable_ratio_rsi_sig: "stable" }; // 타일에서 누르면 전용 카드로
-    const ALL_SECS = ["condCard", "resCard", "chartCard", "epCard", "glossCard", "bondCard", "macroCard", "bearCard", "riskCard", "techCard", "whaleCard", "optCard", "stableCard"];
+    const ALL_SECS = ["condCard", "resCard", "chartCard", "oiMixCard", "epCard", "glossCard", "bondCard", "macroCard", "bearCard", "riskCard", "techCard", "whaleCard", "optCard", "stableCard"];
 
     // ----- 보는 법 (지표별). 없으면 아래 공통 문장
     const HOW = {
@@ -2535,6 +2627,8 @@ button.back { white-space: nowrap; }
       funding_7d: "하루 펀딩비보다 덜 출렁여요. 높게 이어지면 롱 과열, 0 아래면 숏 우세.",
       oi_usd: "미결제약정이 가격과 같이 급증하면 레버리지가 쌓이는 중 → 큰 청산·급변동 위험.",
       oi_chg_7d: "짧은 기간에 크게 늘면 레버리지 증가, 크게 줄면 청산이 일어난 것.",
+      oi_all_usd: "가격과 같이 오르면 레버리지가 쌓이는 중이고, 급락하면 강제 청산이 일어난 것. 아래 쌓은 그래프로 어느 거래소에 몰렸는지 봐요.",
+      elr: "높을수록 거래소에 있는 코인에 비해 선물 포지션이 크다 = 레버리지가 많이 쌓였다는 뜻이라, 작은 가격 변화에도 연쇄 청산이 나기 쉬워요. 절대값보다 과거 대비 높은지·급하게 오르는지를 보세요(2022-12~ 범위 약 0.10~0.21). CryptoQuant 값과 크기는 다를 수 있어요.",
       ls_global: "1보다 크면 롱 계정이 더 많음. 개인이 한쪽으로 쏠리면 반대로 움직이는 경우가 많아요.",
       ls_top: "상위 트레이더의 포지션 비율. 전체 계정 비율과 반대로 갈 때 주목해 보세요.",
       sopr: "1 위면 이익 실현, 1 아래면 손절 우세. 상승장에선 1 근처가 지지, 하락장에선 1이 저항이 되곤 해요.",
@@ -2599,6 +2693,8 @@ button.back { white-space: nowrap; }
       [/^etf_flow$/, "bitcoin-data.com (무료, 1주 지연)"],
       [/^fng$/, "alternative.me 공포탐욕지수"],
       [/^usdt_dom$/, "Coin Metrics(USDT 시가총액) ÷ CoinMarketCap(전체 암호화폐 시가총액)"],
+      [/^oi_all_usd$/, "bitcoin-data.com 거래소별 선물 미결제약정 (무료, 2022-12~)"],
+      [/^elr$/, "bitcoin-data.com 거래소별 선물 미결제약정 + Coin Metrics 거래소 보유량·가격으로 자체 계산"],
       [/^(funding|funding_7d|oi_usd|oi_chg_7d|ls_global|ls_top)$/, "바이낸스 선물 API (막힌 곳에선 OKX 값으로 대체)"],
       [/^(sopr|sth_mvrv|lth_mvrv|supply_loss|supply_loss_pct)$/, "bitcoin-data.com (무료, 1주 지연)"],
       [/^dvol$/, "Deribit DVOL 지수"],
@@ -2675,7 +2771,7 @@ button.back { white-space: nowrap; }
       const m = M[k], i0 = firstIdx(k), i1 = lastIdx(k);
       return {
         id: "m:" + k, k, cat: CAT_OF[k] || m.group, title: m.label, desc: m.desc,
-        sections: ["condCard", "chartCard"],
+        sections: ["condCard", "chartCard"].concat(OI_MIX_KEYS.has(k) && D.oi_mix ? ["oiMixCard"] : []),
         foot: () => [lastTxt(k), i1 >= 0 ? dates[i1] : ""],
         preview: () => {
           if (k === "price") return spark([{ a: P, log: true, color: "var(--price)", fill: true }]);
@@ -2905,6 +3001,7 @@ button.back { white-space: nowrap; }
       if (!curItem || !curItem.k) return;
       const k = chartKeySel.value, it = byId["m:" + k] || metricItem(k);
       history.replaceState(null, "", "#/m/" + encodeURIComponent(k)); curItem = it; setHead(it);
+      const om = $("oiMixCard"); if (om) { om.hidden = !it.sections.includes("oiMixCard"); if (!om.hidden) window.dispatchEvent(new Event("resize")); }
     });
     if ($("macroPre")) $("macroPre").addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b || !curItem || !curItem.pre || b.dataset.id === curItem.pre) return;
