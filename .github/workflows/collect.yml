@@ -6,6 +6,7 @@ name: collect
 on:
   schedule:
     - cron: "7 0 * * *"    # 매일 09:07 (한국 시간) — 정각은 GitHub가 붐벼 늦어지기 쉬워 7분으로. 그래도 몇 시간 늦을 수 있음
+    - cron: "7 13 * * *"   # 매일 22:07 (한국 시간, 미국 동부 08:07) — ETF 종목별 유입 출처(smashfi)가 전날 보유량을 늦게 반영해서 저녁에 한 번 더 (2026-12-10)
   workflow_dispatch: {}      # Actions 탭에서 'Run workflow'로 바로 실행
 
 permissions:
