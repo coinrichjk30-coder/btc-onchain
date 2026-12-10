@@ -71,7 +71,9 @@
 - 자료: **research.smashfi.me/etf**(= btcetffundflow.com) 페이지 HTML 안의 Next.js 데이터(`initialData.series`)에서 종목별 **보유 BTC·순자산(USD)** 2024-01-11~ 전체 이력을 꺼냄(robots.txt 허용, 키 없음). IBIT 순자산이 iShares 공식 값과 맞는 것 확인(2026-12-09 $35.38B). Farside는 자동 접속 403(Cloudflare), SoSoValue는 키 필요, bitbo.io는 종목별이 최근 2주뿐이라 안 씀.
 - 계산: 순유입(BTC) = 보유 BTC 전 거래일 대비 변화. 백만 달러 = 그 BTC × 그날 기준가(각 ETF '순자산 ÷ 보유 BTC'의 중앙값 = NAV용 비트코인 가격). 출처의 `dailyFlowUsd`는 순자산 변화(가격 변동 포함)라 쓰지 않음.
 - 예외: ① 상장 첫날은 보유량 전체(시드 포함)를 유입으로 봄, GBTC 첫날(2024-01-11)은 비움 ② 2024-07-30/31 GBTC → 미니(BTC) 분할 26,936 BTC는 뺌 ③ 휴장일이 아닌데 비어 있는 거래일(2025-03-03, 2026-12-01·02)은 다음 날 값에 합쳐져 있고 표에 † 표시(뉴욕증시 휴장일 목록은 `collect_etf.py`의 `NYSE_HOLIDAYS`, **2028년 것은 나중에 추가**) ④ 맨 끝 날 보유량이 하나도 안 바뀌었으면 공시 전으로 보고 뺌.
-- Farside와 다를 수 있는 점: Farside는 발행 주식 수 × NAV 기준, 일부 운용사(FBTC·BITB 등)는 보유량 공시가 하루 늦어 그 종목만 하루 밀릴 수 있음. 여러 날 합계는 대체로 맞음.
+- **하루 늦게 공시하는 종목 보정 (2026-12-10)**: Farside 전체 기간 표와 월별로 맞대어 보니 GBTC(2024-03~)·HODL(상장일~)·미니 BTC(2024-08~)·BTCO(2025-02~)는 출처 날짜 T의 보유량 변화가 Farside의 T-1 값과 같음 → `LAG1_FROM`으로 하루 앞당김. 그래서 맨 끝 날 이 종목들은 다음 공시 전까지 표에 '대기'(`pending`). 빈 거래일 앞뒤에선 그 몫을 합쳐진 줄로 보냄. IBIT·FBTC·ARKB·MSBT·EZBC는 그대로 맞음(IBIT·FBTC는 2025~ 대부분 소수점까지 같음).
+- Farside와 아직 다른 점: Farside는 발행 주식 수 × NAV 기준. 출처의 BITB 보유량은 며칠씩 묶여 바뀌는 때가 많아(2026-11~12 대부분 0, 12-04에 −125) 하루 단위로 안 맞음. ARKB·FBTC도 가끔 하루 어긋남. 2025년 이후 하루 합계 차이 중앙값 약 5.6백만 달러.
+- **갱신 시점**: 출처(smashfi)는 미국 거래일 T의 보유량을 Farside보다 늦게 반영(2026-12-10 한국 17시에도 12-09 미반영). 09:05 실행은 보통 전전 거래일까지 나옴.
 - 받은 값은 `data/btc.db` obs 표(`etfh_<종목>` 보유 BTC, `etfaum_<종목>` 순자산, `etf_btcpx` 출처 가격)에 쌓음 → 출처가 막혀도 마지막 값으로 페이지를 만듦. `python collect_etf.py --export`는 받지 않고 내보내기만. `update.bat`·`collect.yml`(실패해도 나머지 계속)에서 매일 실행. 기존 `etf_flow`(bitcoin-data.com 합계) 지표는 그대로 둠.
 - 출처 사이트 구조가 바뀌면 "[실패] ETF 종목별(smashfi): ... initialData를 못 찾음"이 뜸 → `fetch()`의 파싱만 고치면 됨.
 

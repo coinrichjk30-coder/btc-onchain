@@ -107,7 +107,7 @@ tr.mon td { border-top: 2px solid var(--axis); }
     <div class="tablewrap"><table id="tbl"></table></div>
     <p class="note">
       순유입(BTC) = 운용사가 공시한 보유 BTC의 전 거래일 대비 변화. 백만 달러 = 그 BTC × 그날 기준가(각 ETF의 순자산 ÷ 보유 BTC 중앙값).
-      Farside는 발행 주식 수 × NAV로 계산해 숫자가 조금 다를 수 있고, 일부 운용사는 보유량을 하루 늦게 공시해 그 종목만 하루 밀릴 수 있습니다.
+      GBTC·미니 BTC·HODL·BTCO는 보유량 공시가 하루 늦어 하루 앞당겨 놓았고, 그래서 맨 끝 날은 <b>대기</b>(다음 공시 후 채워짐)입니다. Farside는 발행 주식 수 × NAV로 계산해 숫자가 조금 다를 수 있고, BITB·ARKB 등은 출처 공시가 며칠씩 묶여 들어와 날짜가 어긋날 때가 있습니다.
       <span class="gap">†</span> = 앞 거래일 자료가 비어 그날 몫이 합쳐진 날. 상장 첫날은 보유량 전체(시드 포함)를 유입으로 봄(GBTC 첫날은 비움). 2024-07-30/31 GBTC → 미니(BTC) 분할로 옮겨진 26,936 BTC는 유출·유입에서 뺌.
       맨 끝 거래일은 운용사 공시가 다 반영되기 전이면 빠집니다. 자료: <a id="src" style="color:var(--ink-2)"></a>
     </p>
@@ -154,9 +154,10 @@ tr.mon td { border-top: 2px solid var(--axis); }
   function renderTiles() {
     const u = unit, t = document.getElementById('tiles');
     const [w, wn] = sumSince(7, u), [m, mn] = sumSince(30, u);
+    const pend = F.filter(f => E.pending && E.pending[f.k] === E.dates[N - 1]).map(f => f.t);
     const holdBtc = F.reduce((a, f) => a + (E.hold[f.k] || 0), 0);
     const tiles = [
-      ['최근 거래일 ' + E.dates[N - 1].slice(5), total[u][N - 1], ''],
+      ['최근 거래일 ' + E.dates[N - 1].slice(5), total[u][N - 1], pend.length ? '잠정 · ' + pend.join('·') + ' 대기' : ''],
       ['최근 1주 합계', w, wn + '거래일'],
       ['최근 1개월 합계', m, mn + '거래일'],
       ['상장 이후 누적', cum[u][N - 1], '2024-01-11부터'],
@@ -230,7 +231,8 @@ tr.mon td { border-top: 2px solid var(--axis); }
       const d = E.dates[i], gap = E.gaps && E.gaps[d];
       const mon = i < N - 1 && E.dates[i + 1].slice(0, 7) !== d.slice(0, 7);
       h += `<tr${mon ? ' class="mon"' : ''}><td>${d}${gap ? ` <span class="gap" title="${gap.join(', ')} 자료 없음 → 이 날에 합쳐짐">†</span>` : ''}</td>`
-        + cols.map(f => cell(E[u][f.k][i])).join('') + cell(total[u][i]).replace('<td class="', '<td class="tot ') + '</tr>';
+        + cols.map(f => (E.pending && E.pending[f.k] === d) ? '<td class="na" title="이 종목은 보유량 공시가 하루 늦어 다음 공시가 나와야 이 날 값을 알 수 있음">대기</td>' : cell(E[u][f.k][i])).join('')
+        + cell(total[u][i]).replace('<td class="', '<td class="tot ') + '</tr>';
     }
     document.getElementById('tbl').innerHTML = h + '</tbody>';
     document.getElementById('tnote').textContent = `(${uname(u)}, ${N - i0}거래일, 최신이 위)`;

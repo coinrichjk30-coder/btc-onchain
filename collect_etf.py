@@ -61,6 +61,11 @@ NYSE_HOLIDAYS = set("""
 """.split())
 
 
+# 보유량 공시가 하루 늦는 종목: 공시일 T의 보유량 변화가 실제로는 T-1 거래일 설정·환매 → 하루 앞당겨 놓음
+# (2026-12-10 Farside 전체 기간 표와 월별로 맞대어 확인. 값 = 그날부터 적용)
+#  GBTC 2024-03~, HODL 상장일~, 미니 BTC 2024-08~, BTCO 2025-02~ (BTCO는 가끔 이틀 늦음). BRRR·BTCW·EZBC 등은 그대로가 맞음
+LAG1_FROM = {"gbtc": "2024-03-01", "hodl": "2024-01-11", "btc": "2024-08-01", "btco": "2025-02-01"}
+
 SPLIT_GBTC_DAY, SPLIT_MINI_DAY = "2024-07-30", "2024-07-31"  # 공시상 GBTC는 30일에 줄고 미니는 31일에 생김
 
 
@@ -165,14 +170,37 @@ def export(con):
                     f += SPLIT_BTC
                 elif k == "btc" and dt == SPLIT_MINI_DAY:
                     f -= SPLIT_BTC
-            flow_btc[k].append(round(f, 2) if f is not None else None)
-            flow_usd[k].append(round(f * p / 1e6, 1) if (f is not None and p) else None)
+            flow_btc[k].append(f)
 
     # 맨 끝 날의 보유량이 아직 하나도 안 바뀌었으면(운용사 공시 전) 그날은 뺀다
     while len(dates) > 1 and all((flow_btc[k][-1] or 0) == 0 for k in KEYS):
         dates.pop(); px.pop()
         for k in KEYS:
-            flow_btc[k].pop(); flow_usd[k].pop(); hold[k].pop()
+            flow_btc[k].pop(); hold[k].pop()
+
+    # 공시가 하루 늦는 종목은 다음 공시일 값을 그날로 당김. 맨 끝 날은 다음 공시가 아직 없으니 '대기'(None)
+    #   단, 다음 날 앞에 빈 거래일이 있으면(자료 빠짐) 그 몫은 빈 날들을 합쳐 놓은 다음 날 줄로 보냄
+    gapset = {dates[j] for j in range(1, len(dates)) if missing_days(dates[j - 1], dates[j])}
+    pending = {}
+    for k, since in LAG1_FROM.items():
+        own, new = flow_btc[k], []
+        for i in range(len(own)):
+            if dates[i] < since:
+                new.append(own[i]); continue
+            nxt = own[i + 1] if i + 1 < len(own) else None
+            if i + 1 < len(own) and dates[i + 1] in gapset:
+                new.append(0.0 if nxt is not None else None)  # 이 날 몫은 다음(합쳐진) 줄에
+            elif dates[i] in gapset and i > 0 and dates[i - 1] >= since:
+                prev_part = own[i] or 0
+                new.append(None if nxt is None and i + 1 < len(own) else (prev_part + (nxt or 0)) if i + 1 < len(own) else None)
+            else:
+                new.append(nxt)
+        flow_btc[k] = new
+        if dates[-1] >= since:
+            pending[k] = dates[-1]
+    for k in KEYS:
+        flow_usd[k] = [round(f * px[i] / 1e6, 1) if (f is not None and px[i]) else None for i, f in enumerate(flow_btc[k])]
+        flow_btc[k] = [round(f, 2) if f is not None else None for f in flow_btc[k]]
 
     gaps = {}
     for j in range(1, len(dates)):
@@ -189,7 +217,8 @@ def export(con):
         "btc": flow_btc,
         "usd": flow_usd,
         "hold": {k: hold[k][-1] for k in KEYS},
-        "gaps": gaps,  # {날짜: [그 앞에 빠진 거래일들]} — 그 날 값에 빠진 날 몫이 합쳐져 있음
+        "gaps": gaps,
+        "pending": pending,  # {종목: 날짜} — 그 날 값은 다음 공시가 나와야 알 수 있음(표에 '대기')  # {날짜: [그 앞에 빠진 거래일들]} — 그 날 값에 빠진 날 몫이 합쳐져 있음
     }
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("// 자동 생성 — collect_etf.py (미국 현물 BTC ETF 종목별 일별 순유입)\n")
