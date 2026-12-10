@@ -374,6 +374,36 @@ button.back { white-space: nowrap; }
     <p class="note" id="rNote"></p>
   </section>
 
+  <section class="card" style="position:relative" id="techCard">
+    <h2>기술적 종합 지수 <span class="sub">(7개 보조지표, 자체 계산, 0~1)</span></h2>
+    <p class="sub">시장에서 많이 쓰는 가격 보조지표 7개를 각각 비트코인 과거 대비 위치(0~1)로 바꿔 평균 낸 값이에요. 0에 가까울수록 과매도·공포, 1에 가까울수록 과매수·탐욕. 그날까지의 데이터만 써서 계산했어요.</p>
+    <div class="bondsum" id="xSum"></div>
+    <div class="row viewbar">
+      <span class="sub">차트 기간:</span>
+      <span class="row" id="xPresets"></span>
+      <span class="sub" style="color:var(--muted)">차트를 좌우로 드래그하면 그 구간 확대 · 더블클릭하면 전체 · 클릭하면 그날 값으로 표가 바뀜</span>
+      <span class="row" style="margin-left:auto"><span class="sub">화면 폭:</span><span class="row" id="xWidth"></span>
+        <span class="sub" style="margin-left:8px">차트 높이:</span><span class="row" id="xHeight"></span></span>
+    </div>
+    <div class="charthead">
+      <span class="t">비트코인 가격 (로그)</span>
+      <span class="row" style="gap:12px"><span class="legend" id="xOvlLegend" style="display:none"><i style="background:var(--metric);border-color:var(--metric);height:3px"></i><span id="xOvlName"></span></span>
+        <label class="legend" style="cursor:pointer"><input type="checkbox" id="xColor"> 가격선을 지수 색으로</label>
+        <span class="legend"><i></i>조건 충족 구간</span></span>
+    </div>
+    <div class="chartwrap"><svg id="x1" tabindex="0" role="img" aria-label="비트코인 가격 차트"></svg></div>
+    <div class="charthead" style="margin-top:14px">
+      <label class="inl"><span class="t" style="color:var(--ink)">아래 차트 지표</span> <select id="xKey"></select></label>
+      <select id="xMa" aria-label="이동평균"><option value="0">이동평균 없음</option><option value="7">7일 평균</option><option value="30">30일 평균</option></select>
+      <label class="inl" style="gap:5px;cursor:pointer;margin-left:auto"><input type="checkbox" id="xOvl"> <span class="sub" style="color:var(--ink)">가격 차트에 겹치기</span></label>
+    </div>
+    <p class="sub" id="xDesc" style="margin:2px 0 6px"></p>
+    <div class="chartwrap"><svg id="x2" tabindex="0" role="img" aria-label="기술적 종합 지수 차트"></svg></div>
+    <div class="tip" id="xTip"></div>
+    <div class="tablewrap" style="margin-top:12px"><table id="xTbl"></table></div>
+    <p class="note" id="xNote"></p>
+  </section>
+
   <section class="card" style="position:relative" id="whaleCard">
     <h2>고래 활동 점수 <span class="sub">(자체 계산)</span></h2>
     <p class="sub">지금 고래 움직임이 과거에 비해 얼마나 이례적인지 0~1로 표시합니다. 방향(매수·매도)이 아니라 움직임의 크기를 봐요. 그날까지의 데이터만 써서 계산했어요.</p>
@@ -509,8 +539,8 @@ button.back { white-space: nowrap; }
   const M = {}; Object.keys(D.meta).forEach((k) => { if (S[k] && S[k].some((v) => v != null)) M[k] = D.meta[k]; });
   const P = S.price;
   const HORIZONS = [7, 30, 90, 180, 365];
-  const LOG_KEYS = new Set(["price", "spx", "ixic", "soxx", "realized_price", "hashrate", "oi_usd", "active_addr", "tx_count", "terminal_price", "thermocap", "opt_oi_usd"]);
-  const TILE_KEYS = ["price", "risk_composite", "mvrv", "mvrv_z", "nupl", "mayer", "puell", "fng", "funding_7d", "sth_mvrv", "sopr", "supply_loss_pct", "exch_netflow_7d", "drawdown", "hash_ribbon", "ls_global", "fed_rate", "net_liq", "liq_risk", "us10y", "corr_btc_tlt_3m"];
+  const LOG_KEYS = new Set(["price", "spx", "ixic", "soxx", "realized_price", "hashrate", "oi_usd", "active_addr", "tx_count", "terminal_price", "cvdd", "thermocap", "opt_oi_usd"]);
+  const TILE_KEYS = ["price", "risk_composite", "tech_composite", "mvrv", "mvrv_z", "nupl", "mayer", "puell", "fng", "funding_7d", "sth_mvrv", "sopr", "supply_loss_pct", "exch_netflow_7d", "drawdown", "hash_ribbon", "ls_global", "fed_rate", "net_liq", "liq_risk", "us10y", "corr_btc_tlt_3m"];
   const $ = (id) => document.getElementById(id);
   const el = (tag, attrs, text) => { const e = document.createElement(tag); if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
 
@@ -1925,6 +1955,153 @@ button.back { white-space: nowrap; }
     riskRender = render;
   })();
 
+  // ---------- 기술적 종합 지수 (2026-12-10, collect.py export의 tech_composite·tech_inputs). 종합 온체인 리스크 카드를 복제해 바꿈
+  // 모양은 위쪽 조건 분석 차트와 같게: drawChart를 그대로 씀(위 가격·아래 지표, '가격 차트에 겹치기')
+  let techRender = null;
+  (function () {
+    const RC = S.tech_composite, RI = D.tech_inputs || [];
+    if (!RC || !M.tech_composite) { $("techCard").style.display = "none"; return; }
+    // 구성 지표 점수를 S·M에 등록(키 tk:…). 위쪽 차트 목록(groups)은 이미 만들어져 있어 거기엔 안 나옴
+    RI.forEach((r) => { S["tk:" + r[0]] = r[3]; M["tk:" + r[0]] = { label: r[1] + " 점수", unit: "", group: "기술적 종합 구성", desc: `${r[2]} → 비트코인 과거 전체에서 몇 % 위치인지(0~1). 그날까지의 값만 사용`, dp: 3 }; });
+    const KEYS = ["tech_composite"].concat(RI.map((r) => "tk:" + r[0]));
+    const r0 = firstIdx("tech_composite"), r1 = lastIdx("tech_composite");
+    const LV = [[0.2, "과매도 (극공포)"], [0.4, "공포"], [0.6, "중립"], [0.8, "탐욕"], [Infinity, "과매수 (극탐욕)"]];
+    const level = (v) => v == null ? "데이터 없음" : LV.find((l) => v < l[0])[1];
+    const rcol = (v) => `hsl(${Math.round(230 * (1 - Math.max(0, Math.min(1, v))))},75%,48%)`;
+    let st = {}; try { st = JSON.parse(localStorage.getItem("btc-tech-v1") || "{}"); } catch (e) {}
+    let key = KEYS.includes(st.key) ? st.key : "tech_composite", ma = st.ma || "0", colorP = !!st.color, ovl = !!st.ovl, rv = st.view || null;
+    let rh = HEIGHTS.some((h) => h[1] === st.h) ? st.h : "m";
+    let sel = r1, C1 = null, C2 = null, tipI = null;
+    const saveR = () => { try { localStorage.setItem("btc-tech-v1", JSON.stringify({ key, ma, color: colorP, ovl, view: rv, h: rh })); } catch (e) {} };
+    const NS = "http://www.w3.org/2000/svg";
+    const svn = (tag, a) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); return e; };
+    // 과거 사이클 고점·바닥(가격 기준)에서의 기술적 종합 지수
+    const extIdx = (a, b, fn) => { let best = null; for (let i = viewIdx(a, 0); i <= Math.min(viewIdx(b, N - 1), N - 1); i++) if (P[i] != null && (best == null || fn(P[i], P[best]))) best = i; return best; };
+    const PEAKS = [["2013-01-01", "2014-06-30"], ["2017-06-01", "2018-06-30"], ["2021-01-01", "2022-01-31"], ["2024-06-01", "2026-06-30"]].map(([a, b]) => extIdx(a, b, (x, y) => x > y)).filter((i) => i != null && RC[i] != null);
+    const BOTS = [["2014-06-01", "2016-01-31"], ["2018-06-01", "2019-06-30"], ["2022-01-01", "2023-06-30"]].map(([a, b]) => extIdx(a, b, (x, y) => x < y)).filter((i) => i != null && RC[i] != null);
+    const avg = (ix) => ix.length ? ix.reduce((s, i) => s + RC[i], 0) / ix.length : null;
+
+    function renderSum() {
+      const box = $("xSum"); box.textContent = "";
+      const add = (l, v, p, color) => { const d = el("div"); d.appendChild(el("div", { class: "l" }, l)); const vv = el("div", { class: "v" }, v); if (color) vv.style.color = color; d.appendChild(vv); d.appendChild(el("div", { class: "p" }, p)); box.appendChild(d); };
+      const v = RC[sel], m30 = sel >= 30 ? RC[sel - 30] : null;
+      add(sel === r1 ? "지금 기술적 종합 지수" : "선택한 날 기술적 종합 지수", v == null ? "–" : v.toFixed(3), `${dates[sel]} · ${level(v)}`, v == null ? null : rcol(v));
+      add("30일 전", m30 == null ? "–" : m30.toFixed(3), m30 == null || v == null ? "" : `${v >= m30 ? "+" : ""}${(v - m30).toFixed(3)} 변화`);
+      add("과거 사이클 고점 때", avg(PEAKS) == null ? "–" : avg(PEAKS).toFixed(2), PEAKS.map((i) => `${dates[i].slice(0, 7)} ${RC[i].toFixed(2)}`).join(" · "));
+      add("과거 하락장 바닥 때", avg(BOTS) == null ? "–" : avg(BOTS).toFixed(2), BOTS.map((i) => `${dates[i].slice(0, 7)} ${RC[i].toFixed(2)}`).join(" · "));
+    }
+    function rawOf(r, i) { const src = typeof r[4] === "string" ? S[r[4]] : r[4]; if (!src) return null; for (let j = i; j >= Math.max(0, i - 10); j--) if (src[j] != null) return src[j]; return null; }
+    function fmtRaw(r, v) { if (v == null) return "–"; if (/gap$/.test(r[0])) return (v >= 0 ? "+" : "") + v.toFixed(1) + "%"; if (/^rsi/.test(r[0])) return v.toFixed(1); if (Math.abs(v) >= 100) return Math.round(v).toLocaleString("en-US"); return v.toFixed(Math.abs(v) < 1 ? 3 : 2); }
+    function renderTable() {
+      const t = $("xTbl"); t.textContent = "";
+      const hr = el("tr"); ["구성 지표", "그날 값", "점수 (0~1)", "구간", "원값 계산"].forEach((x, j) => { const th = el("th", null, x); if (!j || j === 4) th.style.textAlign = "left"; hr.appendChild(th); });
+      const th = el("thead"); th.appendChild(hr); t.appendChild(th); const tb = el("tbody");
+      const row = (name, raw, v, desc, strong) => { const tr = el("tr"); if (strong) tr.style.fontWeight = "600";
+        const a = el("td", null, name); a.style.textAlign = "left"; if (!strong) a.style.paddingLeft = "22px"; tr.appendChild(a);
+        tr.appendChild(el("td", null, raw)); const c = el("td", null, v == null ? "–" : v.toFixed(3)); if (v != null) c.style.color = rcol(v); tr.appendChild(c);
+        tr.appendChild(el("td", null, level(v))); const d = el("td", null, desc); d.style.textAlign = "left"; d.style.whiteSpace = "normal"; d.style.color = "var(--ink-2)"; tr.appendChild(d); tb.appendChild(tr); };
+      row(`기술적 종합 지수 (${dates[sel]})`, `${RI.filter((r) => r[3][sel] != null).length}개 평균`, RC[sel], "아래 점수의 평균 (5개 이상 있을 때)", true);
+      RI.forEach((r) => row(r[1], fmtRaw(r, rawOf(r, sel)), r[3][sel], r[2], false));
+      t.appendChild(tb);
+    }
+    // 이동평균은 키마다 따로 등록(lastIdx 캐시가 키 기준이라)
+    function plotKey() {
+      if (!+ma) return key;
+      const k = key + "~" + ma;
+      if (!S[k]) { const a = S[key], n = +ma, out = new Array(N).fill(null); let s = 0, q = [];
+        for (let i = 0; i < N; i++) { const v = a[i]; if (v == null) { q = []; s = 0; continue; } q.push(v); s += v; if (q.length > n) s -= q.shift(); if (q.length === n) out[i] = s / n; }
+        S[k] = out; M[k] = Object.assign({}, M[key], { label: M[key].label + ` (${ma}일 평균)` }); }
+      return k;
+    }
+    function range() {
+      const s0 = firstIdx("price");
+      let si = rv && rv.from ? Math.max(s0, viewIdx(rv.from, s0)) : s0, ei = rv && rv.to ? viewIdx(rv.to, N - 1) : N - 1;
+      if (ei - si < 7) { si = s0; ei = N - 1; }
+      return { si, ei };
+    }
+    function render() {
+      if (typeof R === "undefined" || !R) return;
+      const pk = plotKey(), H = HEIGHTS.find((h) => h[1] === rh), rg = range();
+      const padR = ovl ? 70 : PAD.r;
+      $("xDesc").textContent = M[key].label + " — " + M[key].desc;
+      $("xOvl").checked = ovl; $("xOvlLegend").style.display = ovl ? "" : "none"; $("xOvlName").textContent = M[pk].label + " (오른쪽 축)";
+      C1 = drawChart($("x1"), "price", H[2], { color: "var(--price)", overlay: ovl ? pk : null, padR, range: rg, ovRange: [0, 1] });
+      C2 = drawChart($("x2"), pk, H[3], { color: "var(--metric)", padR, range: rg, yRange: [0, 1], thresholds: [0.2, 0.8], thrLabel: (v) => v > 0.5 ? "과매수 0.8" : "과매도 0.2" });
+      // 가격선을 그날 지수 색으로(10단계로 묶어 같은 색끼리 한 선)
+      if (colorP && C1.cross) { const A = S[pk], svg = $("x1"); let d = "", b = null, prev = null;
+        const flush = () => { if (d) svg.insertBefore(svn("path", { d, fill: "none", stroke: rcol((b + 0.5) / 10), "stroke-width": 2.6, "stroke-linecap": "round", "stroke-linejoin": "round" }), C1.cross); d = ""; };
+        for (let i = C1.si; i <= C1.ei; i++) { const v = A[i], p = P[i]; if (v == null || p == null) { flush(); prev = null; continue; }
+          const nb = Math.min(9, Math.floor(v * 10)); if (nb !== b) { flush(); b = nb; if (prev != null) d = "M" + C1.x(prev).toFixed(1) + " " + C1.y(P[prev]).toFixed(1); }
+          d += (d ? "L" : "M") + C1.x(i).toFixed(1) + " " + C1.y(p).toFixed(1); prev = i; }
+        flush(); }
+      // 선택한 날 표시
+      [[C1, "x1"], [C2, "x2"]].forEach(([C, id]) => { if (!C.cross || sel < C.si || sel > C.ei) return; const h = +$(id).getAttribute("height");
+        $(id).insertBefore(svn("line", { x1: C.x(sel), x2: C.x(sel), y1: PAD.t, y2: h - PAD.b, stroke: "var(--ink)", "stroke-width": 1, "stroke-dasharray": "2 3" }), C.cross); });
+      // 버튼 상태
+      const span = (C1.ei - C1.si) / 365;
+      document.querySelectorAll("#xPresets button").forEach((b) => { const yr = b.dataset.y ? +b.dataset.y : null; b.classList.toggle("on", yr === null ? !rv : !!rv && !rv.to && Math.abs(span - yr) < 0.02); });
+      document.querySelectorAll("#xHeight button").forEach((b) => b.classList.toggle("on", b.dataset.h === rh));
+      document.querySelectorAll("#xWidth button").forEach((b) => b.classList.toggle("on", b.dataset.w === state.width));
+      if (tipI != null && tipI >= C1.si && tipI <= C1.ei) rShow(tipI); else rHide();
+    }
+    function rShow(i) {
+      tipI = i; const tip = $("xTip"), card = $("techCard");
+      [C1, C2].forEach((C) => { if (!C || !C.cross) return; const xx = C.x(i); C.cross.setAttribute("x1", xx); C.cross.setAttribute("x2", xx); C.cross.setAttribute("visibility", "visible");
+        const v = S[C.k][i]; if (v != null && (!C.log || v > 0)) { C.dot.setAttribute("cx", xx); C.dot.setAttribute("cy", C.y(v)); C.dot.setAttribute("visibility", "visible"); } else C.dot.setAttribute("visibility", "hidden");
+        if (C.ov) { const o = S[C.ov.k][i]; if (o != null) { C.ov.dot.setAttribute("cx", xx); C.ov.dot.setAttribute("cy", C.ov.y(o)); C.ov.dot.setAttribute("visibility", "visible"); } else C.ov.dot.setAttribute("visibility", "hidden"); } });
+      tip.textContent = ""; tip.appendChild(el("div", { class: "d" }, dates[i] + (R.hit[i] ? "  · 조건 충족" : "")));
+      const row = (txt, name, color) => { const r = el("div", { class: "r" }); const kk = el("span", { class: "k" }); kk.style.background = color; r.append(kk, el("b", null, txt), el("span", { class: "n" }, name)); tip.appendChild(r); };
+      row(fmt("price", P[i]), "비트코인 가격", "var(--price)");
+      const v = S[C2.k][i]; row(v == null ? "–" : v.toFixed(3) + " · " + level(v), M[C2.k].label, "var(--metric)");
+      tip.style.display = "block";
+      const cr = card.getBoundingClientRect(), sr = $("x1").getBoundingClientRect(), sc = sr.width / (+$("x1").viewBox.baseVal.width || sr.width);
+      let left = sr.left - cr.left + C1.x(i) * sc + 14; if (left + tip.offsetWidth > cr.width - 8) left = sr.left - cr.left + C1.x(i) * sc - tip.offsetWidth - 14;
+      tip.style.left = Math.max(8, left) + "px"; tip.style.top = (sr.top - cr.top + 20) + "px";
+    }
+    function rHide() { tipI = null; $("xTip").style.display = "none"; [C1, C2].forEach((C) => { if (C && C.cross) { C.cross.setAttribute("visibility", "hidden"); C.dot.setAttribute("visibility", "hidden"); if (C.ov) C.ov.dot.setAttribute("visibility", "hidden"); } }); }
+    const setView = (from, to) => { rv = from || to ? { from: from || null, to: to || null } : null; saveR(); render(); };
+    const setSel = (i) => { sel = Math.max(r0, Math.min(r1, i)); renderSum(); renderTable(); render(); };
+    // 컨트롤
+    [["전체", null], ["10년", 10], ["5년", 5], ["4년", 4], ["2년", 2], ["1년", 1]].forEach(([n, yr]) => { const b = el("button", { class: "chip", type: "button" }, n); if (yr) b.dataset.y = yr;
+      b.addEventListener("click", () => { if (yr === null) return setView(null, null); const end = new Date(dates[pLast] + "T00:00:00Z"); end.setUTCDate(end.getUTCDate() - Math.round(yr * 365)); setView(end.toISOString().slice(0, 10), null); });
+      $("xPresets").appendChild(b); });
+    // 화면 폭은 페이지 전체 설정 → 위쪽 버튼을 대신 눌러 모든 카드가 같이 바뀌게
+    [["기본", "base"], ["넓게", "wide"], ["꽉 차게", "full"]].forEach(([n, w]) => { const b = el("button", { class: "chip", type: "button" }, n); b.dataset.w = w;
+      b.addEventListener("click", () => { const t = document.querySelector(`#widthBtns button[data-w="${w}"]`); if (t) t.click(); }); $("xWidth").appendChild(b); });
+    document.querySelectorAll("#widthBtns button, #bearWidth button").forEach((b) => b.addEventListener("click", () => setTimeout(render, 0)));
+    HEIGHTS.forEach(([n, h]) => { const b = el("button", { class: "chip", type: "button" }, n); b.dataset.h = h; b.addEventListener("click", () => { rh = h; saveR(); render(); }); $("xHeight").appendChild(b); });
+    const ks = $("xKey"); KEYS.forEach((k) => ks.appendChild(el("option", { value: k }, M[k].label))); ks.value = key;
+    ks.addEventListener("change", () => { key = ks.value; saveR(); render(); });
+    $("xMa").value = ma; $("xMa").addEventListener("change", () => { ma = $("xMa").value; saveR(); render(); });
+    $("xColor").checked = colorP; $("xColor").addEventListener("change", () => { colorP = $("xColor").checked; saveR(); render(); });
+    $("xOvl").addEventListener("change", () => { ovl = $("xOvl").checked; saveR(); render(); });
+    // 마우스: 드래그 = 확대, 클릭 = 그날 선택, 더블클릭 = 전체
+    let drag = null;
+    ["x1", "x2"].forEach((id) => { const svg = $(id), getC = () => (id === "x1" ? C1 : C2);
+      const toIdx = (e, C) => { const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * (svg.viewBox.baseVal.width / r.width);
+        return { px, i: Math.max(C.si, Math.min(C.ei, Math.round(C.si + (px - PAD.l) / (svg.viewBox.baseVal.width - PAD.l - C.PR) * (C.ei - C.si)))) }; };
+      svg.addEventListener("pointerdown", (e) => { const C = getC(); if (!C || !C.cross || e.button !== 0 || e.pointerType === "touch") return; const { px, i } = toIdx(e, C);
+        const rect = svn("rect", { x: px, y: PAD.t, width: 0, height: +svg.getAttribute("height") - PAD.t - PAD.b, fill: "var(--accent)", "fill-opacity": 0.15, stroke: "var(--accent)", "stroke-opacity": 0.5 });
+        svg.appendChild(rect); drag = { svg, px0: px, i0: i, i1: i, rect }; svg.setPointerCapture(e.pointerId); });
+      svg.addEventListener("pointermove", (e) => { const C = getC(); if (!C || !C.cross) return; const { px, i } = toIdx(e, C);
+        if (drag && drag.svg === svg) { drag.rect.setAttribute("x", Math.min(px, drag.px0)); drag.rect.setAttribute("width", Math.abs(px - drag.px0)); drag.i1 = i; }
+        rShow(i); });
+      svg.addEventListener("pointerup", (e) => { if (!drag || drag.svg !== svg) return; const d = drag; drag = null; d.rect.remove();
+        if (Math.abs(d.i1 - d.i0) >= 7) { const a = Math.min(d.i0, d.i1), b = Math.max(d.i0, d.i1); setView(dates[a], b >= pLast ? null : dates[b]); } else setSel(d.i0); });
+      svg.addEventListener("pointercancel", () => { if (drag && drag.svg === svg) { drag.rect.remove(); drag = null; } });
+      svg.addEventListener("dblclick", () => setView(null, null));
+      svg.addEventListener("pointerleave", () => { if (!drag) rHide(); });
+      svg.addEventListener("keydown", (e) => { if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return; e.preventDefault(); setSel(sel + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 30 : 1)); });
+    });
+    $("xNote").textContent = "계산: 보조지표 7개(200일·50일 이동평균 이격도, RSI 14일, 볼린저 %B 20일, 주봉 RSI 14주, 200주 이동평균 이격도, 거래량 7일 평균 ÷ 30일 평균)를 각각 '비트코인 과거 전체(그날까지의 값만, 최소 1년치 필요) 중 오늘 값이 몇 % 위치인지'로 0~1 점수로 바꾸고, 있는 지표가 5개 이상인 날만 평균을 냅니다. "
+      + "RSI 30/70 같은 고정 기준이 아니라 과거 대비 위치라서, 예를 들어 RSI 점수 0.9는 '과거 RSI 값 중 상위 10%'라는 뜻이에요. 주봉 지표는 월~일(UTC) 주봉 마감 가격으로 계산하고, 이번 주는 오늘 가격을 마감으로 봐요. "
+      + "거래량은 방향 없이 '평소보다 거래가 많은가'만 보므로 급락 때도 높게 나올 수 있어요. 200주 이동평균은 가격 데이터가 4년치 쌓인 뒤라 그 전에는 6개 평균이에요. "
+      + "구간: 0~0.2 과매도(극공포) · 0.2~0.4 공포 · 0.4~0.6 중립 · 0.6~0.8 탐욕 · 0.8~1 과매수(극탐욕). 출처: Coin Metrics 커뮤니티(가격·거래소 현물 거래량, 2010-07~). 초록 음영은 위쪽 '조건 설정'의 조건 충족 구간. 매매 신호가 아니고 과거 통계일 뿐 미래를 보장하지 않아요.";
+    renderSum(); renderTable();
+    let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 150); });
+    techRender = render;
+  })();
+
   // ---------- 고래 활동 점수 (2026-12-06, collect.py export의 whale_* 계산)
   let whaleRender = null;
   (function () {
@@ -2308,7 +2485,7 @@ button.back { white-space: nowrap; }
     render();
   })();
 
-  function update() { compute(); renderResults(); renderCharts(); renderEpisodes(); if (bearRender) bearRender(); if (riskRender) riskRender(); save(); }
+  function update() { compute(); renderResults(); renderCharts(); renderEpisodes(); if (bearRender) bearRender(); if (riskRender) riskRender(); if (techRender) techRender(); save(); }
   renderTiles(); renderConds(); update();
 
   // ---------- 카드형 화면 (2026-12-08): 왼쪽 분류 메뉴 + 카드 격자, 카드를 누르면 차트 하나 크게
@@ -2319,9 +2496,9 @@ button.back { white-space: nowrap; }
     const has = (id) => { const e = $(id); return !!e && e.style.display !== "none"; };
     const CAT_ORDER = ["종합 리스크", "가격", "온체인 밸류에이션", "온체인 손익", "고래", "옵션", "파생", "거래소", "채굴자", "네트워크", "심리", "유동성(매크로)", "채권", "주식·기업", "분석 도구"];
     const CAT_OF = { onchain_risk: "종합 리스크" };            // 지표 그룹과 다른 분류에 넣을 것
-    const LIST_SKIP = new Set(["risk_composite", "whale_score", "stable_ratio_rsi_ema", "stable_ratio_rsi_sig"]); // 전용 카드(종합 리스크·고래 활동 점수)가 대신함
-    const REDIRECT = { risk_composite: "risk", whale_score: "whale", stable_ratio_rsi_ema: "stable", stable_ratio_rsi_sig: "stable" }; // 타일에서 누르면 전용 카드로
-    const ALL_SECS = ["condCard", "resCard", "chartCard", "epCard", "glossCard", "bondCard", "macroCard", "bearCard", "riskCard", "whaleCard", "optCard", "stableCard"];
+    const LIST_SKIP = new Set(["risk_composite", "tech_composite", "whale_score", "stable_ratio_rsi_ema", "stable_ratio_rsi_sig"]); // 전용 카드(종합 리스크·고래 활동 점수)가 대신함
+    const REDIRECT = { risk_composite: "risk", tech_composite: "tech", whale_score: "whale", stable_ratio_rsi_ema: "stable", stable_ratio_rsi_sig: "stable" }; // 타일에서 누르면 전용 카드로
+    const ALL_SECS = ["condCard", "resCard", "chartCard", "epCard", "glossCard", "bondCard", "macroCard", "bearCard", "riskCard", "techCard", "whaleCard", "optCard", "stableCard"];
 
     // ----- 보는 법 (지표별). 없으면 아래 공통 문장
     const HOW = {
@@ -2334,6 +2511,8 @@ button.back { white-space: nowrap; }
       nupl: "0 미만 항복(손실 우세), 0~0.25 희망, 0.25~0.5 낙관, 0.5~0.75 믿음·탐욕, 0.75 이상 광기.",
       realized_price: "가격이 실현가격 아래로 내려가면 평균 보유자가 손실 → 과거 바닥권이었어요. '가격 차트에 겹치기'를 켜면 가격과 바로 비교돼요.",
       onchain_risk: "0~100. 80 이상은 과거 고점 부근, 20 아래는 바닥 부근. 4개 지표 평균이라 하나만 볼 때보다 덜 출렁여요.",
+      cvdd: "과거 사이클 바닥이 이 선 근처에서 멈췄어요. '가격 차트에 겹치기'로 지금 가격과의 거리를 보세요.",
+      cvdd_mult: "1 근처면 가격이 CVDD에 닿은 것(과거 사이클 바닥권). 조건 분석에서 '가격 ÷ CVDD ≤ 1.2' 같은 조건으로 써 보세요.",
       terminal_price: "과거 사이클 고점이 이 선 근처에서 멈췄어요. '가격 차트에 겹치기'로 지금 가격과의 거리를 보세요.",
       mctc: "높을수록 채굴에 들어간 돈에 비해 시장이 비싸게 평가된 것. 과거 고점에서 크게 튀었어요.",
       rctc: "MCTC와 같은 방식으로 읽어요. 실현시총 기준이라 덜 출렁여요.",
@@ -2410,6 +2589,8 @@ button.back { white-space: nowrap; }
       [/^(mvrv_z|nupl)$/, "Coin Metrics 커뮤니티 API 데이터로 자체 계산"],
       [/^onchain_risk$/, "Coin Metrics·bitcoin-data.com 데이터로 자체 계산"],
       [/^risk_composite$/, "Coin Metrics(가격·시총·실현시총·수수료·발행량)·bitcoin-data.com(CDD·HODL 웨이브·이익/손실 공급)으로 자체 계산"],
+      [/^tech_composite$/, "Coin Metrics 커뮤니티 API (가격·거래소 현물 거래량)로 자체 계산"],
+      [/^(cvdd|cvdd_mult)$/, "bitcoin-data.com(코인 데이 소멸) + Coin Metrics(가격)로 자체 계산"],
       [/^terminal_price$/, "bitcoin-data.com(코인 데이 소멸) + Coin Metrics(가격)로 자체 계산"],
       [/^(thermocap|mctc|rctc)$/, "Coin Metrics 커뮤니티 API(발행 보상·수수료·시총)로 자체 계산"],
       [/^rhodl_approx$/, "bitcoin-data.com HODL 웨이브로 자체 근사"],
@@ -2520,6 +2701,12 @@ button.back { white-space: nowrap; }
       info: () => ({ 설명: M.risk_composite ? M.risk_composite.desc : "",
         "보는 법": "아래 지표가 0.8 위면 과거 사이클 고점 부근, 0.2 아래면 바닥 부근이었어요. '아래 차트 지표'에서 9개 구성 지표를 하나씩 볼 수 있고, '가격선을 리스크 색으로'를 켜면 가격선 색으로 위험도를 한눈에 봐요. 차트를 클릭하면 그날 값으로 표가 바뀌어요. 초록 띠는 맨 위 '조건 설정'의 조건이 맞은 날(모든 카드 공통).",
         "데이터 출처": srcOf("risk_composite") + ` · 데이터 ${dates[firstIdx("risk_composite")]} ~ ${dates[lastIdx("risk_composite")]}` }) });
+    if (has("techCard")) add({ id: "p:tech", cat: "종합 리스크", title: "기술적 종합 지수 (7개 보조지표, 0~1)", desc: "가격 보조지표 7개를 과거 대비 위치(0~1)로 바꿔 평균. 0에 가까울수록 과매도·공포, 1에 가까울수록 과매수·탐욕.",
+      sections: ["condCard", "techCard"], foot: () => [lastTxt("tech_composite"), dates[lastIdx("tech_composite")]],
+      preview: () => { const f = firstIdx("tech_composite"); return spark([priceBg(f), { a: S.tech_composite, color: "var(--metric)", fill: true, from: f }], { x0: f, x1: N - 1 }); },
+      info: () => ({ 설명: M.tech_composite ? M.tech_composite.desc : "",
+        "보는 법": "0~0.2 과매도(극공포) · 0.2~0.4 공포 · 0.4~0.6 중립 · 0.6~0.8 탐욕 · 0.8~1 과매수(극탐욕). '아래 차트 지표'에서 7개 구성 지표 점수를 하나씩 볼 수 있고, '가격선을 지수 색으로'를 켜면 가격선 색으로 구간을 한눈에 봐요. 차트를 클릭하면 그날 값으로 표가 바뀌어요. 맨 위 '조건 설정'에서 '기술적 종합 지수 ≤ 0.2' 같은 조건으로 그 뒤 수익률을 볼 수 있어요. 매매 신호가 아니에요.",
+        "데이터 출처": srcOf("tech_composite") + ` · 데이터 ${dates[firstIdx("tech_composite")]} ~ ${dates[lastIdx("tech_composite")]}` }) });
     if (has("bearCard")) add({ id: "p:bear", cat: "온체인 밸류에이션", title: "하락장 바닥과 실현 가격", desc: "하락장마다 바닥이 실현 가격(시장 평균 매수단가)의 몇 배였는지와 그 추세로 본 이번 하락장 저점 추정.",
       sections: ["condCard", "bearCard"], foot: () => ["실현가 " + lastTxt("realized_price"), dates[lastIdx("realized_price")]],
       preview: () => spark([{ a: P, log: true, color: "var(--price)", fill: true }, { a: S.realized_price, log: true, color: "var(--ink-2)", dash: "4 3", w: 1.3 }], { shared: true, x0: firstIdx("price"), x1: N - 1 }),
@@ -2646,7 +2833,7 @@ button.back { white-space: nowrap; }
     // 카드 안 설명 글(차트 사이·카드 위아래의 설명 문단)은 화면에서 빼서 아래 설명 영역으로 옮김 (2026-12-08 "이런 설명들은 다 아래로 빼줘")
     // 노드를 그대로 옮기므로 id로 글을 바꾸는 기존 코드(지표 드롭다운 등)가 그대로 동작. 안 쓰일 땐 숨은 보관함에 둬서 문서에서 빠지지 않게 함
     const park = el("div", { id: "descPark", hidden: "" }); document.body.appendChild(park);
-    const KEYDESC = { chartCard: "chartDesc", bearCard: "bKeyDesc", riskCard: "rDesc" }, EXTRA = {};
+    const KEYDESC = { chartCard: "chartDesc", bearCard: "bKeyDesc", riskCard: "rDesc", techCard: "xDesc" }, EXTRA = {};
     ALL_SECS.forEach((id) => {
       const sec = $(id); if (!sec || ["condCard", "glossCard", "epCard"].includes(id)) return;
       const o = { key: null, more: [] };
@@ -2725,7 +2912,7 @@ button.back { white-space: nowrap; }
       history.replaceState(null, "", "#/p/macro-" + b.dataset.id); curItem = it; setHead(it);
     });
     // 아래 차트 지표를 바꾸면 설명 영역도 다시 맞춤(같은 글 빼기 등)
-    ["rKey", "bKey"].forEach((id) => { if ($(id)) $(id).addEventListener("change", () => { if (curItem) renderInfo(curItem); }); });
+    ["rKey", "xKey", "bKey"].forEach((id) => { if ($(id)) $(id).addEventListener("change", () => { if (curItem) renderInfo(curItem); }); });
     route();
   })();
 })();

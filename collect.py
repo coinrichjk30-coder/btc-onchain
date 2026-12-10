@@ -90,6 +90,7 @@ CM_METRICS = {
     "FlowOutExNtv": "exch_out",
     "SplyExNtv": "exch_supply",
     "IssTotUSD": "issuance_usd",
+    "volume_reported_spot_usd_1d": "volume_usd",   # 거래소 현물 거래량(USD, 2010-07~) — 2026-12-10 추가 (기술적 종합 지수의 거래량 재료)
     "FeeTotNtv": "fee_btc",   # 하루 수수료 합계(BTC) — 2026-12-07 추가 (종합 리스크의 '수수료'·서모캡 재료. FeeTotUSD는 유료라 BTC × 가격으로 계산)
 }
 
@@ -737,6 +738,9 @@ META = {
     "onchain_risk": ("온체인 리스크 지수 (자체)", "", "온체인 밸류에이션", "자체 계산 지표. MVRV Z-Score·메이어 배수·퓨엘 배수·이익 공급 비율이 각각 과거(그날까지의 데이터만 사용) 중 몇 % 위치인지 평균해 0~100으로 표시. 높을수록 과열(고점 위험), 낮을수록 바닥권. 유료 지표(BGeometrics 등)와는 다른 근사치", 0),
     "risk_composite": ("종합 온체인 리스크 (9개 지표, 0~1)", "", "온체인 밸류에이션", "자체 계산. 퓨엘 배수·MVRV·MVRV Z·수수료·터미널 가격·MCTC·mCTC(대체)·RHODL(근사)·이익/손실 공급 9개를 각각 최근 4년 안에서 몇 % 위치인지(그날까지의 값만 사용) 0~1로 바꿔 평균. 1에 가까울수록 과열(고점 위험), 0에 가까울수록 바닥권. 원본 그림과 숫자가 같지 않은 내 버전", 3),
     "terminal_price": ("터미널 가격", "USD", "온체인 밸류에이션", "21 × Σ(코인 데이 소멸 × 그날 가격) ÷ (유통량 × 제네시스 이후 일수). 과거 사이클 고점 근처 기준선으로 쓰는 지표. 자체 계산(bitcoin-data.com CDD + Coin Metrics 가격)이라 다른 사이트 값과 다를 수 있음", 0),
+    "cvdd": ("CVDD", "USD", "온체인 밸류에이션", "Σ(코인 데이 소멸 × 그날 가격) ÷ (제네시스 이후 일수 × 6,000,000). 과거 사이클 바닥 근처 기준선으로 쓰는 지표. 터미널 가격과 같은 누적 합을 씀. 자체 계산(bitcoin-data.com CDD + Coin Metrics 가격)이라 다른 사이트 값과 다를 수 있음", 0),
+    "cvdd_mult": ("가격 ÷ CVDD", "배", "온체인 밸류에이션", "가격이 CVDD의 몇 배인지. 1 근처면 과거 사이클 바닥권", 2),
+    "tech_composite": ("기술적 종합 지수 (7개 보조지표, 0~1)", "", "가격", "자체 계산. 200일·50일 이동평균 이격도, RSI(14일), 볼린저 %B(20일), 주봉 RSI(14주), 200주 이동평균 이격도, 거래량(7일 평균 ÷ 30일 평균) 7개를 각각 비트코인 과거 전체(그날까지의 값만 사용) 중 몇 % 위치인지 0~1로 바꿔 평균. 0~0.2 과매도(극공포), 0.2~0.4 공포, 0.4~0.6 중립, 0.6~0.8 탐욕, 0.8~1 과매수(극탐욕). RSI 30/70 같은 고정 기준이 아니라 과거 대비 위치", 3),
     "thermocap": ("서모캡", "USD", "채굴자", "채굴자가 지금까지 받은 돈(블록 보상 + 수수료, USD) 누적. Coin Metrics IssTotUSD + FeeTotNtv × 가격으로 자체 계산", 0),
     "mctc": ("MCTC (시총 ÷ 서모캡)", "배", "온체인 밸류에이션", "시가총액 ÷ 서모캡. 높을수록 채굴에 들어간 돈 대비 시장이 비싸게 평가됨 (자체 계산)", 2),
     "rctc": ("실현시총 ÷ 서모캡 (mCTC 대체)", "배", "온체인 밸류에이션", "실현시총 ÷ 서모캡. 원래 mCTC(채굴자 보유 시총 ÷ 서모캡)는 채굴자 보유량이 유료 데이터라 이것으로 대체 (자체 계산)", 2),
@@ -1029,6 +1033,14 @@ def export(con):
         age = (datetime.strptime(x, "%Y-%m-%d").date() - genesis).days
         tp.append(21 * cum / (s_ * age) if s_ and cum > 0 else None)
     S["terminal_price"] = tp
+    # CVDD = Σ(CDD × 그날 가격) ÷ (제네시스 이후 일수 × 6,000,000) — 2026-12-10 추가. 위 터미널 가격과 같은 누적 합(cum)
+    cum, cv = 0.0, []
+    for x, p in zip(dates, price):
+        cum += (cdd_raw.get(x) or 0) * (p or 0)
+        age = (datetime.strptime(x, "%Y-%m-%d").date() - genesis).days
+        cv.append(cum / (age * 6e6) if cum > 0 else None)
+    S["cvdd"] = cv
+    S["cvdd_mult"] = [p / c if p and c else None for p, c in zip(price, cv)]
     # 서모캡 = 채굴자가 지금까지 받은 돈 누적(블록 보상 + 수수료, USD)
     th, thc = 0.0, []
     for a, f in zip(iss, fee_usd):
@@ -1071,6 +1083,70 @@ def export(con):
     # 원값: 이미 series에 있는 지표는 그 키 이름만, 없는 것(수수료 배수·가격÷터미널·이익 공급 %)만 배열로 (data.js 크기 줄이기)
     risk_inputs = [[k, nm, desc, [None if v is None else round(v, 3) for v in risk_scores[k]],
                     k if k in META else [None if v is None else float(f"{v:.4g}") for v in ffill_n(arr, 10)]] for k, nm, arr, desc in RISK]
+
+    # ── 기술적 종합 지수(자체, 0~1) — 2026-12-10 추가 (docs/intent/261210_기술적_종합지수.md)
+    # 가격 보조지표 7개를 각각 '비트코인 과거 전체(그날까지의 값만) 중 몇 % 위치인지'(확장 백분위)로 0~1로 바꾸고 평균.
+    # 0 = 과매도·공포, 1 = 과매수·탐욕. 고정 기준선(RSI 30/70)은 쓰지 않음.
+    ma50 = sma(price, 50)
+    sma20 = sma(price, 20)
+    pb = []   # 볼린저 %B(20일, 2σ)
+    for i, p in enumerate(price):
+        m = sma20[i]
+        if m is None or p is None:
+            pb.append(None)
+            continue
+        win = [v for v in price[i - 19:i + 1] if v is not None]
+        sd = math.sqrt(sum((v - m) ** 2 for v in win) / len(win))
+        pb.append((p - (m - 2 * sd)) / (4 * sd) if sd > 0 else None)
+    # 주봉(월~일, UTC): 지난 주들의 마감 가격 + 이번 주는 오늘 가격을 마감으로 보고 계산(그날까지 값만)
+    wk_rsi, wk_ma = [], []
+    wcl, ag, al, gs, ls_, cnt, cur_wk, last_p = [], None, None, 0.0, 0.0, 0, None, None
+    for x, p in zip(dates, price):
+        wk = datetime.strptime(x, "%Y-%m-%d").date().isocalendar()[:2]
+        if cur_wk is not None and wk != cur_wk and last_p is not None:   # 지난 주 마감 확정 → RSI 상태 갱신
+            if wcl:
+                ch = last_p - wcl[-1]
+                g, l = max(ch, 0.0), max(-ch, 0.0)
+                if ag is None:
+                    cnt += 1; gs += g; ls_ += l
+                    if cnt == 14:
+                        ag, al = gs / 14, ls_ / 14
+                else:
+                    ag, al = (ag * 13 + g) / 14, (al * 13 + l) / 14
+            wcl.append(last_p)
+        cur_wk = wk
+        if p is None:
+            wk_rsi.append(None); wk_ma.append(None)
+            continue
+        last_p = p
+        r = None
+        if ag is not None and wcl:   # 이번 주 진행 중 값으로 한 걸음 더
+            ch = p - wcl[-1]
+            g, l = max(ch, 0.0), max(-ch, 0.0)
+            a2, l2 = (ag * 13 + g) / 14, (al * 13 + l) / 14
+            r = 100.0 if l2 == 0 else 100 - 100 / (1 + a2 / l2)
+        wk_rsi.append(r)
+        wk_ma.append((p / ((sum(wcl[-199:]) + p) / 200) - 1) * 100 if len(wcl) >= 199 else None)
+    vol = col("volume_usd")
+    v7, v30 = sma(vol, 7), sma(vol, 30)
+    gap = lambda m: [(p / a - 1) * 100 if p and a else None for p, a in zip(price, m)]
+    TECH = [   # (key, 이름, 원값 배열, 원값 설명)
+        ("ma200_gap", "200일 이동평균 이격도", gap(ma200), "가격 ÷ 200일 이동평균 - 1 (%)"),
+        ("ma50_gap", "50일 이동평균 이격도", gap(ma50), "가격 ÷ 50일 이동평균 - 1 (%)"),
+        ("rsi14", "RSI (14일)", rsi_wilder(price, 14), "와일더 RSI, 0~100"),
+        ("bb_pctb", "볼린저 %B (20일)", pb, "(가격 - 하단) ÷ (상단 - 하단). 밴드 = 20일 평균 ± 2 표준편차"),
+        ("rsi14w", "주봉 RSI (14주)", wk_rsi, "주봉 마감 가격의 와일더 RSI(이번 주는 오늘 가격으로)"),
+        ("ma200w_gap", "200주 이동평균 이격도", wk_ma, "가격 ÷ 200주 이동평균 - 1 (%)"),
+        ("vol_ratio", "거래량 (7일 평균 ÷ 30일 평균)", [a / b if a is not None and b else None for a, b in zip(v7, v30)], "거래소 현물 거래량(USD) 7일 평균 ÷ 30일 평균. 1보다 크면 평소보다 거래가 많음 (Coin Metrics, 2010-07~)"),
+    ]
+    tech_scores = {k: exp_pct(arr, 365) for k, _, arr, _ in TECH}
+    tc = []
+    for vals in zip(*tech_scores.values()):
+        got = [v for v in vals if v is not None]
+        tc.append(sum(got) / len(got) if len(got) >= 5 else None)
+    S["tech_composite"] = tc
+    tech_inputs = [[k, nm, desc, [None if v is None else round(v, 3) for v in tech_scores[k]],
+                    [None if v is None else float(f"{v:.4g}") for v in arr]] for k, nm, arr, desc in TECH]
 
     # 연준 기준금리: 범위 상단(2008-12-16~), 그 전은 단일 목표금리
     tu, told = ffill("fed_tar_u"), ffill("fed_tar_old")
@@ -1169,6 +1245,7 @@ def export(con):
         # 실제 마지막 관측일 (주식은 ffill로 끝까지 채워져 있어서, 수익률 계산은 이 날까지만)
         "whale_inputs": whale_inputs,   # 고래 활동 점수 입력별 점수(카드 표용)
         "risk_inputs": risk_inputs,     # 종합 온체인 리스크 구성 지표: [key, 이름, 설명, 0~1 점수 배열, 원값 배열]
+        "tech_inputs": tech_inputs,     # 기술적 종합 지수 구성 지표: 같은 형식
         "lastobs": {k: max(raw[k]) for k in ("price", "spx", "ixic", "soxx") if raw.get(k)},
     }
     with open(JS_PATH, "w", encoding="utf-8") as f:
